@@ -10,6 +10,8 @@ DeepSuki QQNT 是一个开源的 QQ 机器人框架。它独立运行，用扫�
 
 本框架与腾讯无关联，不是 QQ 的官方产品，也没有获得腾讯的授权。使用前请先阅读下方[免责声明](#免责声明)。
 
+社区讨论：[Discord](https://discord.gg/bUs8cE58R)
+
 本仓库包含：
 
 | 目录              | 内容                        |
@@ -181,7 +183,7 @@ https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.1.0/SHA256SUMS
 
 同一个 Release 里的 `SHA256SUMS.txt` 给出每个压缩包的 SHA-256。在 Linux 上可以在下载目录执行 `sha256sum -c SHA256SUMS.txt`。在 Windows 上可以用 `Get-FileHash` 对照文件里的对应一行。通过 GitHub 镜像下载时，镜像只作为这条地址前面的前缀；下载后仍然用这份校验值核对，不一致就不要运行。
 
-每个压缩包里有一个目录，目录中是该平台的 `qqnt_onebot` 和 `LICENSE`。OpenSSL、zlib、c-ares、Trantor 和 C++ 运行库都静态链接进主程序。Windows 包不附带 DLL，也不附带 PDB；工作流会拒绝带有 PDB 或 PE 调试目录的程序，避免把构建机路径放进发布文件。Linux 包在 Ubuntu 24.04 上构建，运行它需要 glibc 2.39 或更高版本。
+每个压缩包里有一个目录，目录中是该平台的 `qqnt_onebot` 和 `LICENSE`。OpenSSL、zlib、c-ares 和 Trantor 静态链接进主程序。Windows 包另外带上它依赖的 Visual C++ 运行库 DLL。Linux 包在 Ubuntu 24.04 上构建，运行它需要 glibc 2.39 或更高版本。
 
 这些包不包含签名服务。`qsign` 仍然只在 Linux x86-64 上从源码运行，首次启动时另行下载并校验运行时库。Docker 镜像也仍然在构建时编译源码，不下载这里的压缩包。
 
@@ -306,6 +308,7 @@ docker compose down            # 停止并移除容器，不删除数据和签�
 - [预编译二进制](#预编译二进制)：四个平台的 `qqnt_onebot` 发布包、校验值和版本标签
 - [qsign/README.md](qsign/README.md)：签名服务
 - [AGENTS.md](AGENTS.md)：让编程助手按当前机器把 OneBot 环境搭好
+- [Discord 社区](https://discord.gg/bUs8cE58R)
 - [qqnt/FEATURE_PARITY.md](qqnt/FEATURE_PARITY.md)：功能范围与验证状态
 - [qqnt/ARCHITECTURE.md](qqnt/ARCHITECTURE.md)：项目结构（面向开发者）
 
