@@ -96,7 +96,22 @@ jobs:
       - name: Build and package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: python scripts/build_release.py --triplet "${{ matrix.triplet }}" --artifact "${{ matrix.artifact }}"
+        run: |
+          if ("${{ matrix.artifact }}" -eq "windows-arm64") {
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            $vs = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+            if (-not $vs) { throw "MSVC ARM64 cross tools are not installed" }
+            $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvarsall.bat"
+            cmd /c "`"$vcvars`" amd64_arm64 >nul && set" | ForEach-Object {
+              $parts = $_.Split("=", 2)
+              if ($parts.Length -eq 2) {
+                Set-Item -Force -Path "Env:$($parts[0])" -Value $parts[1]
+              }
+            }
+            if ($LASTEXITCODE -ne 0) { throw "vcvarsall amd64_arm64 failed" }
+            Write-Host "ARM64 compiler: $((Get-Command cl).Source)"
+          }
+          python scripts/build_release.py --triplet "${{ matrix.triplet }}" --artifact "${{ matrix.artifact }}"
 
       - name: Build and package (Linux)
         if: runner.os == 'Linux'
