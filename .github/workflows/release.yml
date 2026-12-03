@@ -78,6 +78,12 @@ jobs:
         if: runner.os == 'Linux'
         run: ./build/vcpkg/bootstrap-vcpkg.sh -disableMetrics
 
+      - name: Prepare vcpkg cache
+        shell: bash
+        run: |
+          mkdir -p vcpkg-cache
+          echo "VCPKG_ROOT=${GITHUB_WORKSPACE}/build/vcpkg" >> "$GITHUB_ENV"
+
       - name: Install C/C++ dependencies (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
