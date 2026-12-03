@@ -1,0 +1,7 @@
+UUID_1.0 {
+  global:
+    uuid_generate;
+    uuid_unparse;
+  local:
+    *;
+};

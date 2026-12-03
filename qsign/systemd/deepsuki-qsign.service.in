@@ -1,0 +1,15 @@
+[Unit]
+Description=DeepSuki signing service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=__ROOT_DIR__
+Environment=DEEPSUKI_QSIGN_DATA_DIR=__ROOT_DIR__/data
+__EXTRA_ENV__
+ExecStart=/usr/bin/env python3 __ROOT_DIR__/qsign_server.py --host __HOST__ --port __PORT__
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
