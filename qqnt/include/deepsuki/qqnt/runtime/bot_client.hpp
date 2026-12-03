@@ -55,6 +55,7 @@ struct BotClientCallbacks {
     std::function<void(bool success, int retcode, std::string message)> onLoginResult;
     std::function<void()> onOnline;
     std::function<void(std::string reason, std::string title, std::string message)> onOffline;
+    std::function<void(unsigned attempt, std::chrono::milliseconds delay, std::string reason)> onReconnect;
 
     std::function<void(const protocol::BotMessage& message, int64_t messageId)> onMessage;
     std::function<void(const protocol::PushEvent& notice)> onNotice;
@@ -356,6 +357,10 @@ public:
 
     void fetchRKeys(
         std::function<void(std::expected<std::vector<protocol::RKeyEntry>, std::string>)> callback);
+
+    void rememberRKeys(std::vector<protocol::RKeyEntry> keys);
+    [[nodiscard]] bool hasFreshRKeys() const;
+    [[nodiscard]] std::string imageDownloadUrl(std::string_view fileId, bool isGroup) const;
 
     void ocrImage(
         std::string imageUrl,

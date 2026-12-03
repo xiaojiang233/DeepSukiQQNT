@@ -282,6 +282,13 @@ TEST_CASE("social and rkey oidb commands match the verified service ids") {
     CHECK(recallOidb->command == 0xf51);
     CHECK(recallOidb->service == 1);
 
+    const auto imageUrl = protocol::ntImageDownloadUrl("EhQAfile", "CAQSK-key", false);
+    CHECK(imageUrl.find("appid=1406") != std::string::npos);
+    CHECK(imageUrl.find("fileid=EhQAfile") != std::string::npos);
+    CHECK(imageUrl.find("rkey=CAQSK-key") != std::string::npos);
+    CHECK(protocol::ntImageDownloadUrl("EhQAfile", "", true).empty());
+    CHECK(protocol::ntImageDownloadUrl("", "rkey", true).empty());
+
     auto rkey = protocol::decodeOidb(protocol::buildFetchRKeyOidb());
     REQUIRE(rkey.has_value());
     CHECK(rkey->command == 0x9067);

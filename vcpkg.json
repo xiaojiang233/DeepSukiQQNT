@@ -1,6 +1,6 @@
 {
   "name": "deepsuki-qqnt",
-  "version-string": "0.1.0",
+  "version-string": "0.1.1",
   "description": "Dependencies for the DeepSuki QQNT release build. Trantor 1.5.28 is fetched by scripts/build_release.py.",
   "dependencies": [
     "c-ares",

@@ -696,37 +696,74 @@ struct OneBot11Server::Impl {
                     }
                 }
             }
-            const std::string raw = segmentsToCqString(resolvedSegs);
-            nlohmann::json ev = {
-                {"time", static_cast<int64_t>(msg.timestamp ? msg.timestamp : std::time(nullptr))},
-                {"self_id", self->selfId()},
-                {"post_type", "message"},
-                {"message_type", msg.chatType == protocol::ChatType::Group ? "group" : "private"},
-                {"sub_type",
-                 msg.chatType == protocol::ChatType::Group
-                     ? "normal"
-                     : (msg.chatType == protocol::ChatType::Temp ? "group" : "friend")},
-                {"message_id", messageId},
-                {"user_id", msg.senderUin},
-                {"message", buildMessagePayloadJson(nullptr, resolvedSegs, self->config.postFormat)},
-                {"raw_message", raw},
-                {"font", 0},
+            const bool isGroup = msg.chatType == protocol::ChatType::Group;
+            auto publish = [weakThis, msg, messageId](std::vector<protocol::MessageSegment> segs) {
+                auto current = weakThis.lock();
+                if (!current || !current->running.load()) {
+                    return;
+                }
+                const std::string raw = segmentsToCqString(segs);
+                nlohmann::json ev = {
+                    {"time", static_cast<int64_t>(msg.timestamp ? msg.timestamp : std::time(nullptr))},
+                    {"self_id", current->selfId()},
+                    {"post_type", "message"},
+                    {"message_type", msg.chatType == protocol::ChatType::Group ? "group" : "private"},
+                    {"sub_type",
+                     msg.chatType == protocol::ChatType::Group
+                         ? "normal"
+                         : (msg.chatType == protocol::ChatType::Temp ? "group" : "friend")},
+                    {"message_id", messageId},
+                    {"user_id", msg.senderUin},
+                    {"message", buildMessagePayloadJson(nullptr, segs, current->config.postFormat)},
+                    {"raw_message", raw},
+                    {"font", 0},
+                };
+                if (msg.chatType == protocol::ChatType::Group) {
+                    ev["group_id"] = msg.peerUin;
+                    ev["sender"] = {
+                        {"user_id", msg.senderUin},
+                        {"nickname", msg.senderName.empty() ? msg.senderCard : msg.senderName},
+                        {"card", msg.senderCard},
+                        {"role", "member"},
+                    };
+                } else {
+                    ev["sender"] = {
+                        {"user_id", msg.senderUin},
+                        {"nickname", msg.senderName},
+                    };
+                }
+                current->broadcastEvent(std::move(ev));
             };
-            if (msg.chatType == protocol::ChatType::Group) {
-                ev["group_id"] = msg.peerUin;
-                ev["sender"] = {
-                    {"user_id", msg.senderUin},
-                    {"nickname", msg.senderName.empty() ? msg.senderCard : msg.senderName},
-                    {"card", msg.senderCard},
-                    {"role", "member"},
-                };
-            } else {
-                ev["sender"] = {
-                    {"user_id", msg.senderUin},
-                    {"nickname", msg.senderName},
-                };
+            auto emit = [weakThis, isGroup, publish](std::vector<protocol::MessageSegment> segs) {
+                if (auto current = weakThis.lock()) {
+                    for (auto& seg : segs) {
+                        if (seg.kind == protocol::SegmentKind::Image && seg.url.empty() && !seg.fileId.empty()) {
+                            if (auto url = current->client->imageDownloadUrl(seg.fileId, isGroup); !url.empty()) {
+                                seg.url = std::move(url);
+                            }
+                        }
+                    }
+                }
+                publish(std::move(segs));
+            };
+            bool needsDownloadUrl = false;
+            for (const auto& seg : resolvedSegs) {
+                if (seg.kind == protocol::SegmentKind::Image && seg.url.empty() && !seg.fileId.empty()) {
+                    needsDownloadUrl = true;
+                    break;
+                }
             }
-            self->broadcastEvent(ev);
+            if (needsDownloadUrl && !self->client->hasFreshRKeys()) {
+                self->client->fetchRKeys(
+                    [weakThis, resolvedSegs, emit](auto res) mutable {
+                        if (auto current = weakThis.lock(); current && res.has_value()) {
+                            current->client->rememberRKeys(std::move(*res));
+                        }
+                        emit(std::move(resolvedSegs));
+                    });
+            } else {
+                emit(std::move(resolvedSegs));
+            }
             for (const auto& seg : msg.segments) {
                 if (seg.kind != protocol::SegmentKind::File) {
                     continue;

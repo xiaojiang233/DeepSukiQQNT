@@ -412,6 +412,11 @@ struct BotClient::Impl {
     std::atomic<uint64_t> clientSequence{1000};
     std::atomic<bool> sukiCommandEnabled{true};
     std::optional<std::chrono::steady_clock::time_point> onlineSince;
+    mutable std::mutex rkeyMutex;
+    std::string groupRKey;
+    std::string privateRKey;
+    std::chrono::steady_clock::time_point rkeyFetched{};
+    std::chrono::seconds rkeyTtl{0};
 
     Impl(std::shared_ptr<session::BotSession> s, size_t maxMessageHistory)
         : session(std::move(s)), messageStore(maxMessageHistory) {}
@@ -644,6 +649,13 @@ BotClient::BotClient(
                     cb.onOnline();
                 }
             }
+            if (impl->owner) {
+                impl->owner->fetchRKeys([weakImpl](auto res) {
+                    if (auto current = weakImpl.lock(); current && current->owner && res.has_value()) {
+                        current->owner->rememberRKeys(std::move(*res));
+                    }
+                });
+            }
         }
     };
     sessionCallbacks.onOffline = [weakImpl](std::string reason, std::string title, std::string msg) {
@@ -652,6 +664,15 @@ BotClient::BotClient(
             for (const auto& cb : impl->snapshotListeners()) {
                 if (cb.onOffline) {
                     cb.onOffline(reason, title, msg);
+                }
+            }
+        }
+    };
+    sessionCallbacks.onReconnect = [weakImpl](unsigned attempt, std::chrono::milliseconds delay, std::string reason) {
+        if (auto impl = weakImpl.lock()) {
+            for (const auto& cb : impl->snapshotListeners()) {
+                if (cb.onReconnect) {
+                    cb.onReconnect(attempt, delay, reason);
                 }
             }
         }
@@ -1869,6 +1890,52 @@ void BotClient::fetchRKeys(
         protocol::buildFetchRKeyOidb(),
         protocol::parseFetchRKeyOidb,
         std::move(callback));
+}
+
+void BotClient::rememberRKeys(std::vector<protocol::RKeyEntry> keys) {
+    std::string groupKey;
+    std::string privateKey;
+    std::uint64_t ttl = 0;
+    for (auto& key : keys) {
+        if (key.rkey.empty()) {
+            continue;
+        }
+        if (key.ttlSeconds > 0 && (ttl == 0 || key.ttlSeconds < ttl)) {
+            ttl = key.ttlSeconds;
+        }
+        if (key.type == 20) {
+            groupKey = std::move(key.rkey);
+        } else if (key.type == 10) {
+            privateKey = std::move(key.rkey);
+        } else if (groupKey.empty()) {
+            groupKey = key.rkey;
+        }
+    }
+    std::lock_guard lock(impl_->rkeyMutex);
+    if (!groupKey.empty()) {
+        impl_->groupRKey = std::move(groupKey);
+    }
+    if (!privateKey.empty()) {
+        impl_->privateRKey = std::move(privateKey);
+    }
+    impl_->rkeyFetched = std::chrono::steady_clock::now();
+    impl_->rkeyTtl = std::chrono::seconds{ttl == 0 ? 600 : ttl};
+}
+
+bool BotClient::hasFreshRKeys() const {
+    std::lock_guard lock(impl_->rkeyMutex);
+    if (impl_->groupRKey.empty() && impl_->privateRKey.empty()) {
+        return false;
+    }
+    return std::chrono::steady_clock::now() - impl_->rkeyFetched < impl_->rkeyTtl;
+}
+
+std::string BotClient::imageDownloadUrl(std::string_view fileId, bool isGroup) const {
+    std::lock_guard lock(impl_->rkeyMutex);
+    const std::string& preferred = isGroup ? impl_->groupRKey : impl_->privateRKey;
+    const std::string& fallback = isGroup ? impl_->privateRKey : impl_->groupRKey;
+    const std::string& rkey = !preferred.empty() ? preferred : fallback;
+    return protocol::ntImageDownloadUrl(fileId, rkey, isGroup);
 }
 
 void BotClient::ocrImage(

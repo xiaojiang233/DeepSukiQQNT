@@ -698,6 +698,46 @@ std::vector<std::uint8_t> buildFetchRKeyOidb() {
     return encodeOidb(0x9067, 202, body.data());
 }
 
+static std::string queryEscape(std::string_view value) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(value.size());
+    for (const unsigned char ch : value) {
+        const bool unreserved =
+            (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+            (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.' || ch == '~';
+        if (unreserved) {
+            out.push_back(static_cast<char>(ch));
+        } else {
+            out.push_back('%');
+            out.push_back(kHex[ch >> 4]);
+            out.push_back(kHex[ch & 0x0FU]);
+        }
+    }
+    return out;
+}
+
+std::string ntImageDownloadUrl(std::string_view fileId, std::string_view rkey, bool isGroup) {
+    if (fileId.empty() || rkey.empty()) {
+        return {};
+    }
+    if (fileId.starts_with("http://") || fileId.starts_with("https://")) {
+        return std::string(fileId);
+    }
+    if (rkey.starts_with("&rkey=")) {
+        rkey.remove_prefix(6);
+    } else if (rkey.starts_with("rkey=")) {
+        rkey.remove_prefix(5);
+    }
+    std::string url = "https://multimedia.nt.qq.com.cn/download?appid=";
+    url += isGroup ? "1407" : "1406";
+    url += "&fileid=";
+    url += queryEscape(fileId);
+    url += "&rkey=";
+    url += queryEscape(rkey);
+    return url;
+}
+
 std::expected<std::vector<RKeyEntry>, std::string> parseFetchRKeyOidb(std::span<const std::uint8_t> oidbPayload) {
     auto oidb = decodeOidb(oidbPayload);
     if (!oidb.has_value()) {

@@ -113,6 +113,12 @@ struct RKeyEntry {
 [[nodiscard]] std::expected<std::vector<RKeyEntry>, std::string> parseFetchRKeyOidb(
     std::span<const std::uint8_t> oidbPayload);
 
+// Public NT download URL. rkey comes from 0x9067_202; type 20 is a group, type 10 is private.
+[[nodiscard]] std::string ntImageDownloadUrl(
+    std::string_view fileId,
+    std::string_view rkey,
+    bool isGroup);
+
 [[nodiscard]] std::vector<std::uint8_t> buildNtv2HighwayExt(
     std::string_view fileUuid,
     std::string_view uKey,
