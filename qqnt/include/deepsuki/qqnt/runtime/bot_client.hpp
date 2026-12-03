@@ -361,6 +361,10 @@ public:
     void rememberRKeys(std::vector<protocol::RKeyEntry> keys);
     [[nodiscard]] bool hasFreshRKeys() const;
     [[nodiscard]] std::string imageDownloadUrl(std::string_view fileId, bool isGroup) const;
+    void resolveImageDownloadUrl(
+        bool isGroup,
+        protocol::MessageSegment segment,
+        std::function<void(std::string url)> callback);
 
     void ocrImage(
         std::string imageUrl,

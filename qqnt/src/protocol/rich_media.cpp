@@ -625,17 +625,49 @@ std::expected<RichUploadResponse, std::string> parseRichUploadOidb(std::span<con
 std::vector<std::uint8_t> buildRichDownloadOidb(
     RichMediaKind kind,
     bool isGroup,
-    std::uint64_t groupUin,
-    std::string_view targetUid,
+    std::string_view selfUid,
     std::string_view fileUuid,
     std::string_view md5Hex,
     std::string_view sha1Hex,
     std::string_view fileName,
-    std::uint32_t fileSize) {
+    std::uint32_t fileSize,
+    std::uint32_t storeId,
+    std::uint32_t subType) {
     ProtoWriter body;
     body.nestedField(
         1,
-        [&](ProtoWriter& head) { writeScene(head, kind, isGroup, groupUin, targetUid, 200); },
+        [&](ProtoWriter& head) {
+            head.nestedField(
+                1,
+                [](ProtoWriter& common) {
+                    common.varintField(1, 1);
+                    common.varintField(2, 200);
+                },
+                true);
+            head.nestedField(
+                2,
+                [&](ProtoWriter& scene) {
+                    scene.varintField(101, 2);
+                    scene.varintField(102, static_cast<std::uint32_t>(kind));
+                    scene.varintField(200, isGroup ? 2U : 1U);
+                    if (isGroup) {
+                        scene.nestedField(202, [](ProtoWriter&) {}, true);
+                    } else {
+                        scene.nestedField(
+                            201,
+                            [&](ProtoWriter& c2c) {
+                                c2c.varintField(1, 2);
+                                c2c.stringField(2, selfUid);
+                            },
+                            true);
+                    }
+                },
+                true);
+            head.nestedField(
+                3,
+                [](ProtoWriter& client) { client.varintField(1, 2); },
+                true);
+        },
         true);
     body.nestedField(
         3,
@@ -653,9 +685,10 @@ std::vector<std::uint8_t> buildRichDownloadOidb(
                         },
                         true);
                     node.stringField(2, fileUuid);
+                    node.varintField(3, storeId == 0 ? 1U : storeId);
+                    node.varintFieldIfNonZero(6, subType);
                 },
                 true);
-            download.nestedField(2, [](ProtoWriter&) {}, true);
         },
         true);
     return encodeOidb(richDownloadCommand(kind, isGroup), 200, body.data());

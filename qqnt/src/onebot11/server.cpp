@@ -734,35 +734,47 @@ struct OneBot11Server::Impl {
                 }
                 current->broadcastEvent(std::move(ev));
             };
-            auto emit = [weakThis, isGroup, publish](std::vector<protocol::MessageSegment> segs) {
-                if (auto current = weakThis.lock()) {
-                    for (auto& seg : segs) {
-                        if (seg.kind == protocol::SegmentKind::Image && seg.url.empty() && !seg.fileId.empty()) {
-                            if (auto url = current->client->imageDownloadUrl(seg.fileId, isGroup); !url.empty()) {
-                                seg.url = std::move(url);
-                            }
-                        }
-                    }
-                }
-                publish(std::move(segs));
-            };
-            bool needsDownloadUrl = false;
-            for (const auto& seg : resolvedSegs) {
-                if (seg.kind == protocol::SegmentKind::Image && seg.url.empty() && !seg.fileId.empty()) {
-                    needsDownloadUrl = true;
-                    break;
+            std::vector<std::size_t> imageIndexes;
+            for (std::size_t i = 0; i < resolvedSegs.size(); ++i) {
+                const auto& seg = resolvedSegs[i];
+                const bool signedUrl = seg.url.find("&rkey=") != std::string::npos;
+                if (seg.kind == protocol::SegmentKind::Image && !seg.fileId.empty() && !signedUrl) {
+                    imageIndexes.push_back(i);
                 }
             }
-            if (needsDownloadUrl && !self->client->hasFreshRKeys()) {
-                self->client->fetchRKeys(
-                    [weakThis, resolvedSegs, emit](auto res) mutable {
-                        if (auto current = weakThis.lock(); current && res.has_value()) {
-                            current->client->rememberRKeys(std::move(*res));
-                        }
-                        emit(std::move(resolvedSegs));
-                    });
+            if (imageIndexes.empty()) {
+                publish(std::move(resolvedSegs));
             } else {
-                emit(std::move(resolvedSegs));
+                struct ImageResolve {
+                    int pending{0};
+                    bool launching{true};
+                    bool published{false};
+                };
+                auto state = std::make_shared<ImageResolve>();
+                state->pending = static_cast<int>(imageIndexes.size());
+                auto segments = std::make_shared<std::vector<protocol::MessageSegment>>(std::move(resolvedSegs));
+                auto finishOne = [state, segments, publish]() {
+                    if (--state->pending != 0 || state->launching || state->published) {
+                        return;
+                    }
+                    state->published = true;
+                    publish(std::move(*segments));
+                };
+                for (const std::size_t index : imageIndexes) {
+                    self->client->resolveImageDownloadUrl(
+                        isGroup, (*segments)[index],
+                        [segments, index, finishOne](std::string url) {
+                            if (!url.empty()) {
+                                (*segments)[index].url = std::move(url);
+                            }
+                            finishOne();
+                        });
+                }
+                state->launching = false;
+                if (state->pending == 0 && !state->published) {
+                    state->published = true;
+                    publish(std::move(*segments));
+                }
             }
             for (const auto& seg : msg.segments) {
                 if (seg.kind != protocol::SegmentKind::File) {

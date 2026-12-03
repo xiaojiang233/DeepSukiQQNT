@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <ctime>
+#include <iostream>
 #include <random>
 #include <utility>
 
@@ -1936,6 +1937,64 @@ std::string BotClient::imageDownloadUrl(std::string_view fileId, bool isGroup) c
     const std::string& fallback = isGroup ? impl_->privateRKey : impl_->groupRKey;
     const std::string& rkey = !preferred.empty() ? preferred : fallback;
     return protocol::ntImageDownloadUrl(fileId, rkey, isGroup);
+}
+
+void BotClient::resolveImageDownloadUrl(
+    bool isGroup,
+    protocol::MessageSegment segment,
+    std::function<void(std::string url)> callback) {
+    if (!segment.url.empty() && segment.url.find("&rkey=") != std::string::npos) {
+        if (callback) callback(std::move(segment.url));
+        return;
+    }
+    if (segment.fileId.empty() || !impl_ || !impl_->session || !impl_->session->isOnline()) {
+        if (callback) callback({});
+        return;
+    }
+    const std::string selfUid = impl_->session->uid();
+    if (!isGroup && selfUid.empty()) {
+        std::cerr << "[image] download url failed: self uid is empty\n";
+        if (callback) callback({});
+        return;
+    }
+    const auto command = protocol::oidbTrpcCommand(
+        protocol::richDownloadCommand(protocol::RichMediaKind::Image, isGroup), 200);
+    const auto fileSize = segment.fileSize > 0xffffffffull
+        ? 0u
+        : static_cast<uint32_t>(segment.fileSize);
+    auto payload = protocol::buildRichDownloadOidb(
+        protocol::RichMediaKind::Image,
+        isGroup,
+        selfUid,
+        segment.fileId,
+        segment.fileMd5,
+        segment.fileSha1,
+        segment.fileName,
+        fileSize,
+        segment.storeId,
+        segment.subType);
+    dispatchTypedSso(
+        impl_->session,
+        command,
+        std::move(payload),
+        protocol::parseRichDownloadOidb,
+        [callback = std::move(callback)](std::expected<protocol::DownloadUrl, std::string> res) {
+            if (!callback) {
+                return;
+            }
+            if (!res.has_value()) {
+                std::cerr << "[image] download url failed: " << res.error() << "\n";
+                callback({});
+                return;
+            }
+            if (res->url.empty()) {
+                std::cerr << "[image] download url missing\n";
+                callback({});
+                return;
+            }
+            std::cerr << "[image] download url ready\n";
+            callback(std::move(res->url));
+        });
 }
 
 void BotClient::ocrImage(

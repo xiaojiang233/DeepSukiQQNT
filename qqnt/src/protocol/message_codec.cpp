@@ -515,6 +515,8 @@ std::optional<MessageSegment> parseSingleElem(std::span<const uint8_t> elemBytes
                                         });
                                     } else if (infField == 2 && iwt == Wire::LengthDelimited) {
                                         (void)ir.readString(seg.fileId);
+                                    } else if (infField == 3 && iwt == Wire::Varint) {
+                                        (void)ir.readU32(seg.storeId);
                                     } else if (infField == 6 && iwt == Wire::Varint) {
                                         (void)ir.readU32(seg.subType);
                                     } else {
@@ -609,6 +611,9 @@ void mergeImageSegment(MessageSegment& dst, const MessageSegment& ntv2) {
     }
     if (ntv2.subType != 0) {
         dst.subType = ntv2.subType;
+    }
+    if (ntv2.storeId != 0) {
+        dst.storeId = ntv2.storeId;
     }
     if (!ntv2.summary.empty()) {
         dst.summary = ntv2.summary;

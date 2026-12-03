@@ -196,6 +196,7 @@ struct MessageSegment {
     uint32_t duration{0};
     uint32_t subType{0};
     uint32_t busiType{0};
+    uint32_t storeId{0};
     uint32_t packageId{0};
     uint32_t keyId{0};
     std::string key;
