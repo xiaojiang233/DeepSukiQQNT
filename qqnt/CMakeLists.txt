@@ -5,6 +5,7 @@ find_package(OpenSSL REQUIRED)
 find_package(Trantor CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
+find_package(c-ares CONFIG REQUIRED)
 
 option(DEEPSUKI_QQNT_BUILD_TESTS "Build qqnt unit tests" ${DEEPSUKI_BUILD_TESTS})
 option(DEEPSUKI_QQNT_BUILD_TOOLS "Build qqnt command line tools" ON)
@@ -63,7 +64,9 @@ target_include_directories(deepsuki_qqnt PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 target_link_libraries(deepsuki_qqnt PUBLIC
+    OpenSSL::SSL
     OpenSSL::Crypto
+    c-ares::cares
     Trantor::Trantor
     nlohmann_json::nlohmann_json
     ZLIB::ZLIB

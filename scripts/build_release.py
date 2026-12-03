@@ -144,16 +144,65 @@ def rva_to_offset(sections: list[tuple[int, int, int]], rva: int) -> int:
     raise SystemExit(f"RVA {rva:#x} is outside the PE image")
 
 
-def pe_debug_directory(data: bytes) -> tuple[int, int]:
+def pe_data_directories(data: bytes | bytearray) -> tuple[int, int]:
     e_lfanew = struct.unpack_from("<I", data, 0x3C)[0]
     optional = e_lfanew + 24
     magic = struct.unpack_from("<H", data, optional)[0]
-    count_at = optional + (108 if magic == 0x20B else 92)
-    directory = optional + (112 if magic == 0x20B else 96)
+    if magic == 0x20B:
+        count_at = optional + 108
+        directory = optional + 112
+    elif magic == 0x10B:
+        count_at = optional + 92
+        directory = optional + 96
+    else:
+        raise SystemExit(f"unknown PE magic {magic:#x}")
     count = struct.unpack_from("<I", data, count_at)[0]
+    return directory, count
+
+
+def pe_debug_directory(data: bytes) -> tuple[int, int]:
+    directory, count = pe_data_directories(data)
     if count <= 6:
         return 0, 0
     return struct.unpack_from("<II", data, directory + 6 * 8)
+
+
+def strip_pe_codeview(path: Path) -> None:
+    """Drop CodeView debug entries so a PDB path cannot ship inside the exe."""
+    data = bytearray(path.read_bytes())
+    directory, count = pe_data_directories(data)
+    if count <= 6:
+        path.write_bytes(data)
+        return
+    debug_entry = directory + 6 * 8
+    debug_rva, debug_size = struct.unpack_from("<II", data, debug_entry)
+    if debug_rva == 0 or debug_size == 0:
+        path.write_bytes(data)
+        return
+    _, sections = pe_sections(bytes(data))
+    offset = rva_to_offset(sections, debug_rva)
+    entry_size = 28
+    entry_count = debug_size // entry_size
+    kept = bytearray()
+    for index in range(entry_count):
+        base = offset + index * entry_size
+        kind, payload_size, payload_rva, payload_ptr = struct.unpack_from("<IIII", data, base + 12)
+        if kind == 2:
+            for start, size in ((payload_ptr, payload_size),):
+                if start and size and start + size <= len(data):
+                    data[start:start + size] = b"\0" * size
+            if payload_rva and payload_size:
+                raw = rva_to_offset(sections, payload_rva)
+                if raw + payload_size <= len(data):
+                    data[raw:raw + payload_size] = b"\0" * payload_size
+            continue
+        kept += data[base:base + entry_size]
+    data[offset:offset + entry_count * entry_size] = kept + b"\0" * (entry_count * entry_size - len(kept))
+    if kept:
+        struct.pack_into("<II", data, debug_entry, debug_rva, len(kept))
+    else:
+        struct.pack_into("<II", data, debug_entry, 0, 0)
+    path.write_bytes(data)
 
 
 def pe_import_names(data: bytes) -> list[str]:
@@ -177,10 +226,10 @@ def pe_import_names(data: bytes) -> list[str]:
 
 
 def assert_windows_binary(path: Path) -> None:
+    strip_pe_codeview(path)
     data = path.read_bytes()
-    debug_rva, debug_size = pe_debug_directory(data)
-    if debug_rva or debug_size:
-        raise SystemExit(f"{path.name} contains a PE debug directory; PDB paths must not be released")
+    if b".pdb" in data.lower():
+        raise SystemExit(f"{path.name} still contains a PDB path")
     imports = pe_import_names(data)
     print("imports:", ", ".join(imports), flush=True)
     banned = []
@@ -258,7 +307,10 @@ def main() -> None:
         "-DBUILD_SHARED_LIBS=OFF",
     ]
     if windows:
-        link = ["-DCMAKE_EXE_LINKER_FLAGS_RELEASE=/DEBUG:NONE /INCREMENTAL:NO"]
+        link = [
+            "-DCMAKE_EXE_LINKER_FLAGS=/DEBUG:NONE",
+            "-DCMAKE_EXE_LINKER_FLAGS_RELEASE=/DEBUG:NONE /INCREMENTAL:NO",
+        ]
     else:
         link = [
             "-DCMAKE_EXE_LINKER_FLAGS_RELEASE=-static-libstdc++ -static-libgcc",

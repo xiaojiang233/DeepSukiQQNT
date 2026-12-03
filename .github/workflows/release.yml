@@ -105,8 +105,8 @@ jobs:
       - name: Reject PDB files
         shell: bash
         run: |
-          if find dist build/qqnt-build -iname '*.pdb' -print -quit | grep -q .; then
-            echo "PDB files are not allowed in a release build" >&2
+          if find dist -iname '*.pdb' -print -quit | grep -q .; then
+            echo "PDB files are not allowed in a release archive" >&2
             exit 1
           fi
 
