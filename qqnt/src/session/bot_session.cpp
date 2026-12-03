@@ -93,6 +93,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
     bool channelPollPending{false};
     std::unordered_set<std::uint64_t> activeChannelRequestIds;
     bool reconnecting{false};
+    std::atomic<bool> reconnectingAtomic{false};
     bool hasReconnectTimer{false};
     trantor::TimerId reconnectTimer{0};
     unsigned reconnectAttempts{0};
@@ -140,16 +141,21 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         stopChannelPoll();
     }
 
+    void setReconnecting(bool value) {
+        reconnecting = value;
+        reconnectingAtomic.store(value, std::memory_order_relaxed);
+    }
+
     void stopReconnect() {
         if (hasReconnectTimer) {
             loop->invalidateTimer(reconnectTimer);
             hasReconnectTimer = false;
         }
-        reconnecting = false;
+        setReconnecting(false);
         reconnectAttempts = 0;
     }
 
-    void scheduleReconnect(std::uint64_t gen) {
+    void scheduleReconnect(std::uint64_t gen, const std::string& reason) {
         if (!reconnecting || hasReconnectTimer || gen != generation || !transport ||
             !store.hasCredentials()) return;
         const auto initial = std::max(config.reconnectInitialDelay, std::chrono::milliseconds{1});
@@ -159,6 +165,9 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
             delay = delay > maximum / 2 ? maximum : delay * 2;
         }
         if (reconnectAttempts < 32) ++reconnectAttempts;
+        if (callbacks.onReconnect) {
+            callbacks.onReconnect(reconnectAttempts, delay, reason);
+        }
         const std::weak_ptr<Impl> weak = shared_from_this();
         hasReconnectTimer = true;
         reconnectTimer = loop->runAfter(static_cast<double>(delay.count()) / 1000.0, [weak, gen] {
@@ -447,12 +456,12 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                 if (callbacks.onOffline) callbacks.onOffline("disconnected", "Disconnected", reason);
                 return;
             }
-            reconnecting = true;
+            setReconnecting(true);
             notifyState(cur);
             if (cur == QrLoginState::Online && callbacks.onOffline) {
                 callbacks.onOffline("disconnected", "Disconnected", reason);
             }
-            scheduleReconnect(gen);
+            scheduleReconnect(gen, reason);
             return;
         }
         if (cur == QrLoginState::Online) {
@@ -973,7 +982,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                     (resp.error().kind == msf::SsoError::Kind::Transport ||
                      resp.error().kind == msf::SsoError::Kind::NotConnected ||
                      resp.error().kind == msf::SsoError::Kind::Timeout)) {
-                    self->reconnecting = true;
+                    self->setReconnecting(true);
                     if (resp.error().kind == msf::SsoError::Kind::NotConnected) {
                         self->handleTransportDisconnect(resp.error().message);
                     } else {
@@ -1397,6 +1406,10 @@ bool BotSession::isAuthenticated() const noexcept {
 
 bool BotSession::isOnline() const noexcept {
     return state() == QrLoginState::Online;
+}
+
+bool BotSession::isReconnecting() const noexcept {
+    return impl_->reconnectingAtomic.load(std::memory_order_relaxed);
 }
 
 std::uint64_t BotSession::uin() const noexcept {

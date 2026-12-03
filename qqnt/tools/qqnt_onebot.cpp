@@ -582,6 +582,7 @@ int main(int argc, char** argv) {
 #else
     std::signal(SIGINT, posixSignalHandler);
     std::signal(SIGTERM, posixSignalHandler);
+    std::signal(SIGPIPE, SIG_IGN);
 #endif
 
     ServerCliOptions opt;
@@ -759,6 +760,12 @@ int main(int argc, char** argv) {
         if (success) {
             return;
         }
+        if (botSession->isReconnecting()) {
+            std::lock_guard lock(printMutex);
+            std::cerr << "[session] reconnect attempt failed ("
+                      << sanitizeForLog(message, 160) << "). Retrying.\n";
+            return;
+        }
         if (fastLogin.exchange(false)) {
             std::lock_guard lock(printMutex);
             std::cerr << "[session] fast login failed (" << sanitizeForLog(message, 160)
@@ -789,10 +796,11 @@ int main(int argc, char** argv) {
         requestStop(1);
     };
 
-    cbs.onOnline = [&opt, &botSession, &botClient, &refreshCount, &printMutex]() {
+    cbs.onOnline = [&opt, &botSession, &botClient, &refreshCount, &printMutex, &fastLogin]() {
         if (gStopRequested.load()) {
             return;
         }
+        fastLogin.store(false);
         removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
         refreshCount.store(0);
         const std::uint64_t uin = botSession->uin();
@@ -844,6 +852,14 @@ int main(int argc, char** argv) {
         if (reason == "kicked") {
             requestStop(1);
         }
+    };
+
+    cbs.onReconnect = [&printMutex](unsigned attempt, std::chrono::milliseconds delay, std::string reason) {
+        const auto seconds = std::max<long long>(1, (delay.count() + 999) / 1000);
+        std::lock_guard lock(printMutex);
+        std::cout << "[session] reconnecting in " << seconds << "s (attempt " << attempt
+                  << "): " << sanitizeForLog(reason, 128) << "\n";
+        std::cout.flush();
     };
 
     cbs.onMessage = [&printMutex](const protocol::BotMessage& msg, int64_t messageId) {

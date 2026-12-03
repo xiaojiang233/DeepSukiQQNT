@@ -39,6 +39,8 @@ struct BotSessionCallbacks {
     std::function<void(bool success, int retcode, std::string message)> onLoginResult;
     std::function<void()> onOnline;
     std::function<void(std::string reason, std::string title, std::string message)> onOffline;
+    // Fired when a dropped session will be retried with the saved tickets.
+    std::function<void(unsigned attempt, std::chrono::milliseconds delay, std::string reason)> onReconnect;
     std::function<void(codec::SsoResponse packet)> onPushPacket;
 };
 
@@ -107,6 +109,7 @@ public:
     [[nodiscard]] QrLoginState state() const noexcept;
     [[nodiscard]] bool isAuthenticated() const noexcept;
     [[nodiscard]] bool isOnline() const noexcept;
+    [[nodiscard]] bool isReconnecting() const noexcept;
     [[nodiscard]] std::uint64_t uin() const noexcept;
     [[nodiscard]] std::string uid() const;
     [[nodiscard]] std::optional<AccountProfile> accountProfile() const;
