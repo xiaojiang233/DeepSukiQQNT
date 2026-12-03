@@ -162,6 +162,7 @@ jobs:
           } > "$notes"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" release/* --clobber
+            gh release edit "$tag" --notes-file "$notes"
           else
             gh release create "$tag" release/* --title "DeepSuki QQNT ${tag}" --notes-file "$notes"
           fi
