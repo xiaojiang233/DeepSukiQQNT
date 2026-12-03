@@ -225,12 +225,97 @@ def pe_import_names(data: bytes) -> list[str]:
     return names
 
 
+def _ascii_span(data: bytes | bytearray, index: int) -> tuple[int, int]:
+    start = index
+    while start > 0 and 32 <= data[start - 1] < 127:
+        start -= 1
+    end = index + 4
+    while end < len(data) and 32 <= data[end] < 127:
+        end += 1
+    return start, end
+
+
+def _utf16_span(data: bytes | bytearray, index: int) -> tuple[int, int]:
+    start = index
+    while start >= 2 and data[start - 1] == 0 and 32 <= data[start - 2] < 127:
+        start -= 2
+    end = index + 8
+    while end + 1 < len(data) and data[end + 1] == 0 and 32 <= data[end] < 127:
+        end += 2
+    return start, end
+
+
+def _is_pdb_path(text: bytes) -> bool:
+    return b".pdb" in text and (b"\\" in text or b"/" in text)
+
+
+def scrub_pdb_paths(data: bytearray) -> int:
+    """Zero absolute PDB paths left in the image by the linker."""
+    removed = 0
+    lowered = bytearray(bytes(data).lower())
+    index = 0
+    while True:
+        found = lowered.find(b".pdb", index)
+        if found < 0:
+            break
+        start, end = _ascii_span(lowered, found)
+        if _is_pdb_path(lowered[start:end]):
+            data[start:end] = b"\0" * (end - start)
+            lowered[start:end] = b"\0" * (end - start)
+            removed += 1
+        index = end
+    for needle in (".pdb".encode("utf-16le"), ".PDB".encode("utf-16le")):
+        index = 0
+        while True:
+            found = data.find(needle, index)
+            if found < 0:
+                break
+            start, end = _utf16_span(data, found)
+            chars = bytes(data[start:end:2]).lower()
+            if _is_pdb_path(chars):
+                data[start:end] = b"\0" * (end - start)
+                removed += 1
+                index = end
+            else:
+                index = found + 2
+    return removed
+
+
+def remaining_pdb_path(data: bytes) -> str:
+    lowered = data.lower()
+    index = 0
+    while True:
+        found = lowered.find(b".pdb", index)
+        if found < 0:
+            break
+        start, end = _ascii_span(lowered, found)
+        if _is_pdb_path(lowered[start:end]):
+            return lowered[start:end].decode("ascii", "replace")
+        index = end
+    needle = ".pdb".encode("utf-16le")
+    index = 0
+    while True:
+        found = data.find(needle, index)
+        if found < 0:
+            break
+        start, end = _utf16_span(data, found)
+        chars = bytes(data[start:end:2]).lower()
+        if _is_pdb_path(chars):
+            return chars.decode("ascii", "replace")
+        index = found + 2
+    return ""
+
+
 def assert_windows_binary(path: Path) -> None:
     strip_pe_codeview(path)
-    data = path.read_bytes()
-    if b".pdb" in data.lower():
-        raise SystemExit(f"{path.name} still contains a PDB path")
-    imports = pe_import_names(data)
+    data = bytearray(path.read_bytes())
+    removed = scrub_pdb_paths(data)
+    path.write_bytes(data)
+    print(f"scrubbed {removed} PDB paths", flush=True)
+    leftover = remaining_pdb_path(bytes(data))
+    if leftover:
+        raise SystemExit(f"{path.name} still contains a PDB path: {leftover}")
+    imports = pe_import_names(bytes(data))
     print("imports:", ", ".join(imports), flush=True)
     banned = []
     for name in imports:
@@ -308,8 +393,8 @@ def main() -> None:
     ]
     if windows:
         link = [
-            "-DCMAKE_EXE_LINKER_FLAGS=/DEBUG:NONE",
-            "-DCMAKE_EXE_LINKER_FLAGS_RELEASE=/DEBUG:NONE /INCREMENTAL:NO",
+            "-DCMAKE_EXE_LINKER_FLAGS=/DEBUG:NONE /PDBALTPATH:%_PDB%",
+            "-DCMAKE_EXE_LINKER_FLAGS_RELEASE=/DEBUG:NONE /PDBALTPATH:%_PDB% /INCREMENTAL:NO",
         ]
     else:
         link = [
