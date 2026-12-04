@@ -173,13 +173,13 @@ qqnt_onebot --config config.json
 | Linux x64 | `qqnt_onebot-linux-x64.tar.gz` |
 | Linux ARM64 | `qqnt_onebot-linux-arm64.tar.gz` |
 
-标签是 `v` 加上 `qqnt/include/deepsuki/qqnt/version.hpp` 里的 `kFrameworkVersion`。当前源码版本是 `0.1.1`，对应标签 `v0.1.1`。标签和源码版本不一致时，工作流会失败。
+标签是 `v` 加上 `qqnt/include/deepsuki/qqnt/version.hpp` 里的 `kFrameworkVersion`。当前源码版本是 `0.1.2`，对应标签 `v0.1.2`。标签和源码版本不一致时，工作流会失败。
 
 文件地址的形式是：
 
 ```text
-https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.1.1/qqnt_onebot-linux-x64.tar.gz
-https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.1.1/SHA256SUMS.txt
+https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.1.2/qqnt_onebot-linux-x64.tar.gz
+https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.1.2/SHA256SUMS.txt
 ```
 
 同一个 Release 里的 `SHA256SUMS.txt` 给出每个压缩包的 SHA-256。在 Linux 上可以在下载目录执行 `sha256sum -c SHA256SUMS.txt`。在 Windows 上可以用 `Get-FileHash` 对照文件里的对应一行。通过 GitHub 镜像下载时，镜像只作为这条地址前面的前缀；下载后仍然用这份校验值核对，不一致就不要运行。
@@ -306,6 +306,7 @@ docker compose down            # 停止并移除容器，不删除数据和签�
 ## 文档
 
 - [配置文档](qqnt/CONFIGURATION.md)：端点类型、消息格式、登录相关设置、输入状态、Docker 数据位置
+- [QQ 空间接口](qqnt/QZONE.md)：说说、评论和相册相关 OneBot 扩展及实机验证情况
 - [预编译二进制](#预编译二进制)：四个平台的 `qqnt_onebot` 发布包、校验值和版本标签
 - [qsign/README.md](qsign/README.md)：签名服务
 - [AGENTS.md](AGENTS.md)：让编程助手按当前机器把 OneBot 环境搭好

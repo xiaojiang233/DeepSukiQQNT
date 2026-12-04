@@ -8,6 +8,7 @@
 #include "deepsuki/qqnt/protocol/message_codec.hpp"
 #include "deepsuki/qqnt/protocol/system_services.hpp"
 #include "deepsuki/qqnt/runtime/bot_client.hpp"
+#include "deepsuki/qqnt/version.hpp"
 
 #include <nlohmann/json.hpp>
 #include <trantor/net/EventLoopThread.h>
@@ -798,7 +799,7 @@ TEST_CASE("BotClient answers #suki locally and can be turned off") {
     CHECK(msgCount.load() == 0);
     const auto reply = mock.copyLastSendBody();
     const std::string replyText(reply.begin(), reply.end());
-    CHECK(replyText.find("DeepSuki QQNT 0.1.0") != std::string::npos);
+    CHECK(replyText.find("DeepSuki QQNT " + std::string(kFrameworkVersion)) != std::string::npos);
     CHECK(replyText.find("在线时长") != std::string::npos);
 
     loopThread.getLoop()->runInLoop([&]() {

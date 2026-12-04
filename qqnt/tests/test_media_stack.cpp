@@ -203,10 +203,22 @@ TEST_CASE("forward card preserves metadata and preview text") {
 
 TEST_CASE("qzone gtk and album url stay free of cookie material") {
     CHECK(protocol::qzoneGtk("test") == 2090756197U);
-    const auto url = protocol::qzoneAlbumListUrl(10001, protocol::qzoneGtk("test"), 0, 10);
+    const auto url = protocol::qzoneAlbumListUrl(10001, 20002, protocol::qzoneGtk("test"), 0, 10);
+    CHECK(url.find("hostUin=10001&uin=20002") != std::string::npos);
     CHECK(url.find("fcg_list_album_v3") != std::string::npos);
     CHECK(url.find("g_tk=2090756197") != std::string::npos);
     CHECK(url.find("skey") == std::string::npos);
+}
+
+TEST_CASE("qzone form escapes user supplied values") {
+    CHECK(protocol::qzoneForm({{"content", "a&b=中 +"}, {"tid", "1/2"}}) ==
+          "content=a%26b%3D%E4%B8%AD%20%2B&tid=1%2F2");
+}
+
+TEST_CASE("qzone web hosts use the parent domain credential") {
+    CHECK(protocol::qzoneCookieDomain("user.qzone.qq.com") == "qzone.qq.com");
+    CHECK(protocol::qzoneCookieDomain("h5.qzone.qq.com") == "qzone.qq.com");
+    CHECK(protocol::qzoneCookieDomain("qun.qq.com") == "qun.qq.com");
 }
 
 TEST_CASE("keystore round-trips tickets without printing them") {

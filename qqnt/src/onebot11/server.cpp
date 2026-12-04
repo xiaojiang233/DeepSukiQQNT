@@ -1400,26 +1400,25 @@ struct OneBot11Server::Impl {
         }
 
         if (action == "get_cookies" || action == "get_csrf_token" || action == "get_credentials") {
-            const std::string domain = getJsonString(params, "domain", "qun.qq.com");
+            const std::string domain = protocol::qzoneCookieDomain(getJsonString(params, "domain", "qun.qq.com"));
             client->fetchCookies(
                 {domain},
-                [action, domain, finish = std::move(finish), echo](
+                [action, domain, selfUin = client->session() ? client->session()->uin() : 0, finish = std::move(finish), echo](
                     std::expected<std::map<std::string, std::string>, std::string> res) {
                     if (!res.has_value()) {
                         finish(errResp(10003, res.error(), echo));
                         return;
                     }
-                    std::string cookieStr;
+                    std::string cookieStr = selfUin ? "uin=o" + std::to_string(selfUin) + "; p_uin=o" + std::to_string(selfUin) : "";
                     int32_t token = 0;
-                    for (const auto& [dom, val] : *res) {
-                        if (!cookieStr.empty()) {
-                            cookieStr += "; ";
-                        }
-                        cookieStr += "p_skey=" + val;
-                        if (token == 0 || dom == domain) {
-                            token = computeGtk(val);
-                        }
+                    const auto found = res->find(domain);
+                    if (found == res->end() || found->second.empty()) {
+                        finish(errResp(10003, "Requested domain p_skey was not returned", echo));
+                        return;
                     }
+                    if (!cookieStr.empty()) cookieStr += "; ";
+                    cookieStr += "p_skey=" + found->second;
+                    token = computeGtk(found->second);
                     if (action == "get_csrf_token") {
                         finish(okResp({{"token", token}}, echo));
                     } else if (action == "get_cookies") {
@@ -1666,13 +1665,14 @@ struct OneBot11Server::Impl {
                 return;
             }
             const uint64_t hostUin = getJsonU64(params, "user_id") == 0 ? client->session()->uin() : getJsonU64(params, "user_id");
+            if (action == "qzone_list_photos" && getJsonString(params, "album_id").empty()) {
+                finish(errResp(10002, "Missing album_id", echo)); return;
+            }
             client->fetchCookies({"qzone.qq.com", "user.qzone.qq.com", "h5.qzone.qq.com"},
-                [finish = std::move(finish), echo, action, hostUin, params, loop = client->session()->eventLoop()](auto cookies) {
+                [finish = std::move(finish), echo, action, hostUin, params, selfUin = client->session()->uin(), loop = client->session()->eventLoop()](auto cookies) {
                     if (!cookies.has_value()) { finish(errResp(10003, cookies.error(), echo)); return; }
-                    std::string pskey;
-                    for (const auto& [domain, value] : *cookies) {
-                        if (pskey.empty() && domain.find("qzone.qq.com") != std::string::npos) pskey = value;
-                    }
+                    const auto key = cookies->find("qzone.qq.com");
+                    const std::string pskey = key == cookies->end() ? std::string{} : key->second;
                     if (pskey.empty()) { finish(errResp(10003, "qzone p_skey cookie was not returned", echo)); return; }
                     const auto gtk = protocol::qzoneGtk(pskey);
                     std::string url;
@@ -1681,13 +1681,97 @@ struct OneBot11Server::Impl {
                     } else if (action == "qzone_list_group_albums") {
                         url = protocol::qunAlbumListUrl(params.value("group_id", hostUin), gtk);
                     } else {
-                        url = protocol::qzoneAlbumListUrl(hostUin, gtk, 0, 30);
+                        url = protocol::qzoneAlbumListUrl(hostUin, selfUin, gtk, 0, 30);
                     }
-                    protocol::qzoneHttpGet(loop, url, *cookies, [finish = std::move(finish), echo](auto page) {
+                    protocol::qzoneHttpGet(loop, url, {{"uin", "o" + std::to_string(selfUin)}, {"p_uin", "o" + std::to_string(selfUin)}, {"p_skey", pskey}}, [finish = std::move(finish), echo](auto page) {
                         if (!page.has_value()) { finish(errResp(10003, page.error(), echo)); return; }
+                        if (page->status < 200 || page->status >= 300) { finish(errResp(10003, "QZone HTTP status " + std::to_string(page->status), echo)); return; }
+                        nlohmann::json result = nlohmann::json::parse(page->body, nullptr, false);
+                        if (result.is_discarded()) {
+                            const auto start = page->body.find('('), end = page->body.rfind(')');
+                            if (start != std::string::npos && end != std::string::npos && end > start)
+                                result = nlohmann::json::parse(page->body.substr(start + 1, end - start - 1), nullptr, false);
+                        }
+                        if (!result.is_object() || !result.contains("code") || !result["code"].is_number_integer()) {
+                            finish(errResp(10003, "Invalid QZone response", echo)); return;
+                        }
+                        if (result["code"].get<int>() != 0) {
+                            finish(errResp(10003, "QZone rejected the request (code " + std::to_string(result["code"].get<int>()) + ")", echo)); return;
+                        }
                         finish(okResp({{"status", page->status}, {"body", page->body}}, echo));
                     });
                 });
+            return;
+        }
+
+        if (action == "qzone_publish" || action == "qzone_delete" || action == "qzone_comment" ||
+            action == "qzone_create_album" || action == "qzone_delete_album" || action == "qzone_delete_photo") {
+            if (!client->session() || !client->session()->isOnline()) {
+                finish(errResp(10003, "BotSession is not online", echo)); return;
+            }
+            const auto self = client->session()->uin();
+            const auto target = getJsonU64(params, "user_id") ? getJsonU64(params, "user_id") : self;
+            const auto content = getJsonString(params, "content");
+            const auto tid = getJsonString(params, "tid");
+            const auto album = getJsonString(params, "album_id");
+            const auto photo = getJsonString(params, "photo_id");
+            const auto name = getJsonString(params, "name");
+            if ((action == "qzone_publish" && content.empty()) ||
+                (action == "qzone_comment" && (content.empty() || tid.empty())) ||
+                (action == "qzone_delete" && tid.empty()) ||
+                (action == "qzone_create_album" && name.empty()) ||
+                (action == "qzone_delete_album" && album.empty()) ||
+                (action == "qzone_delete_photo" && (album.empty() || photo.empty()))) {
+                finish(errResp(10002, "Missing required QZone parameter", echo)); return;
+            }
+            std::map<std::string, std::string> form{{"format", "json"}, {"qzreferrer", "https://user.qzone.qq.com/"}};
+            std::string endpoint;
+            const auto own = std::to_string(self);
+            const auto owner = std::to_string(target);
+            if (action == "qzone_publish") {
+                endpoint = "taotao.qzone.qq.com/cgi-bin/emotion_cgi_publish_v6";
+                form.insert({{"con", content}, {"hostuin", own}, {"syn_tweet_version", "1"}, {"paramstr", "1"}, {"feedversion", "1"}, {"ver", "1"}, {"ugc_right", "1"}, {"to_sign", "0"}, {"code_version", "1"}});
+            } else if (action == "qzone_delete") {
+                endpoint = "taotao.qzone.qq.com/cgi-bin/emotion_cgi_delete_v6";
+                form.insert({{"hostuin", own}, {"tid", tid}, {"code_version", "1"}});
+            } else if (action == "qzone_comment") {
+                endpoint = "taotao.qzone.qq.com/cgi-bin/emotion_cgi_re_feeds";
+                form.insert({{"hostUin", owner}, {"uin", own}, {"topicId", owner + "_" + tid + "__1"}, {"content", content}, {"paramstr", "1"}});
+            } else {
+                endpoint = "photo.qzone.qq.com/cgi-bin/";
+                form["hostUin"] = own;
+                if (action == "qzone_create_album") {
+                    endpoint += "cgi_create_album";
+                    form.insert({{"albumname", name}, {"albumdesc", getJsonString(params, "description")}, {"priv", "1"}});
+                } else if (action == "qzone_delete_album") {
+                    endpoint += "cgi_del_album"; form["topicId"] = album;
+                } else {
+                    endpoint += "cgi_del_photo"; form["topicId"] = album; form["lloc"] = photo;
+                }
+            }
+            client->fetchCookies({"qzone.qq.com"}, [finish = std::move(finish), echo, self, endpoint, form = std::move(form), loop = client->session()->eventLoop()](auto cookies) mutable {
+                if (!cookies) { finish(errResp(10003, cookies.error(), echo)); return; }
+                const auto it = cookies->find("qzone.qq.com");
+                if (it == cookies->end() || it->second.empty()) { finish(errResp(10003, "qzone p_skey cookie was not returned", echo)); return; }
+                const auto url = "https://user.qzone.qq.com/proxy/domain/" + endpoint + "?g_tk=" + std::to_string(protocol::qzoneGtk(it->second));
+                protocol::qzoneHttpPost(loop, url, self, it->second, std::move(form), [finish = std::move(finish), echo](auto response) {
+                    if (!response) { finish(errResp(10003, response.error(), echo)); return; }
+                    if (response->status < 200 || response->status >= 300) { finish(errResp(10003, "QZone HTTP status " + std::to_string(response->status), echo)); return; }
+                    nlohmann::json body = nlohmann::json::parse(response->body, nullptr, false);
+                    if (body.is_discarded()) {
+                        const auto start = response->body.find('('), end = response->body.rfind(')');
+                        if (start != std::string::npos && end != std::string::npos && end > start)
+                            body = nlohmann::json::parse(response->body.substr(start + 1, end - start - 1), nullptr, false);
+                    }
+                    if (!body.is_object() || !body.contains("code") || !body["code"].is_number_integer()) {
+                        finish(errResp(10003, "Invalid QZone response", echo)); return;
+                    }
+                    if (body["code"].get<int>() != 0 || (body.contains("subcode") && body["subcode"].is_number_integer() && body["subcode"].get<int>() != 0)) {
+                        finish(errResp(10003, "QZone rejected the request (code " + std::to_string(body["code"].get<int>()) + ")", echo)); return;
+                    }
+                    finish(okResp(body, echo));
+                });
+            });
             return;
         }
 
@@ -2033,7 +2117,7 @@ struct OneBot11Server::Impl {
             return;
         }
 
-        if (action == "qzone_publish" || action == "qzone_delete" || action == "qzone_like" || action == "qzone_comment" ||
+        if (action == "qzone_like" ||
             action == "get_qun_feeds" || action == "qzone_group_like" ||
             action == "set_qq_profile" || action == "set_qq_avatar" || action == "set_group_portrait") {
             finish(errResp(
