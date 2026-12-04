@@ -1,0 +1,58 @@
+.message-image {
+  display: block;
+  max-width: min(100%, 320px);
+  max-height: 320px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.attachment { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.attachment img { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; }
+.attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+.attachment-picker { cursor: pointer; padding: 8px; }
+.attachment-picker:focus-within { outline: 2px solid #df94bb; border-radius: 8px; }
+.album-data { max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #6e5d77; font-size: .85rem; }
+.endpoint-list { display: grid; gap: 14px; }
+.endpoint-card { border: 1px solid #f0dfea; background: #fffbfd; border-radius: 14px; padding: 16px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.form-grid label { color: #6e5d77; font-size: .85rem; font-weight: 600; }
+.form-grid input:not([type=checkbox]), .form-grid select { display: block; margin-top: 7px; }
+.form-grid select { width: 100%; border: 1px solid #eddae6; background: #fffafd; color: #433449; border-radius: 10px; padding: 11px 12px; font: inherit; }
+.span-two { grid-column: 1 / -1; }
+.check-row { display: flex; align-items: center; gap: 8px; }
+.check-row input { width: auto; }
+.zone-comments { margin-top: 14px; }
+.zone-images { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.zone-image { position: relative; }
+.zone-image img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 9px; }
+.zone-image button { position: absolute; right: -4px; top: -4px; border: 0; background: #6e5d77; color: white; border-radius: 50%; width: 20px; height: 20px; }
+.zone-visibility { display: flex; align-items: center; gap: 10px; margin: 12px 0; color: #6e5d77; }
+.zone-visibility select { border: 1px solid #eddae6; background: #fffafd; border-radius: 10px; color: #433449; padding: 8px; font: inherit; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin-top: 18px; }
+.photo-tile { min-width: 0; border: 1px solid #f0dfea; border-radius: 12px; padding: 8px; }
+.photo-tile img,.photo-placeholder { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #f8eef5; }
+.photo-placeholder { display: grid; place-items: center; color: #a392a1; font-size: .8rem; }
+.photo-tile strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 8px; font-size: .82rem; }
+.history-more { align-self: center; padding: 8px; }
+.message { display: flex; gap: 8px; align-items: flex-end; max-width: min(78%, 640px); }
+.message-body { min-width: 0; }
+.message.out { flex-direction: row-reverse; }
+.chat-head { display: flex; align-items: center; gap: 12px; }
+.chat-title { min-width: 0; flex: 1; }
+.avatar.large { width: 72px; height: 72px; border-radius: 24px; font-size: 1.6rem; }
+img.avatar { object-fit: cover; background: #f5e5f2; }
+.account-chip { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.account-chip strong, .account-chip span { display: block; }
+.account-chip span { color: #8b7a8f; font-size: .85rem; margin-top: 3px; }
+.sidebar-footer > div { min-width: 0; }
+.sidebar-footer strong, .sidebar-footer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 118px; }
+.field-hint { display: block; margin-top: 6px; color: #a392a1; font-weight: 500; font-size: .75rem; line-height: 1.45; }
+.theme-actions { display: flex; gap: 10px; margin: 12px 0 18px; }
+.settings-grid { display: grid; }
+button:focus-visible, .nav:focus-visible { outline: 2px solid #df94bb; outline-offset: 2px; }
+@media(max-width: 650px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .span-two { grid-column: auto; }
+  .chat-layout { grid-template-columns: 156px minmax(0, 1fr); }
+  .conversation .avatar { display: grid; width: 28px; height: 28px; border-radius: 9px; font-size: .72rem; }
+  .conversation small { display: none; }
+}

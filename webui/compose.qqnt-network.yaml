@@ -1,0 +1,14 @@
+services:
+  webui:
+    environment:
+      DEEPSUKI_ONEBOT_URL: http://qqnt:5700
+      DEEPSUKI_QQNT_MANAGEMENT_URL: http://qqnt:6098
+      DEEPSUKI_QSIGN_URL: http://qsign:18080
+    networks:
+      - default
+      - qqnt
+
+networks:
+  qqnt:
+    external: true
+    name: deepsuki_deepsuki

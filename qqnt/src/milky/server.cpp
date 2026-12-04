@@ -293,8 +293,10 @@ struct MilkyServer::Impl {
                 reply(milkyErr(-500, "BotSession not authenticated"));
                 return;
             }
-            auto prof = client->session()->accountProfile();
-            reply(milkyOk({{"uin", client->session()->uin()}, {"nickname", prof ? prof->nickname : ""}}));
+            const auto uin = client->session()->uin();
+            client->loadSelfProfile([reply, uin](std::string nick) {
+                reply(milkyOk({{"uin", uin}, {"nickname", std::move(nick)}}));
+            });
             return;
         }
 

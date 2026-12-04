@@ -43,6 +43,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        if: matrix.artifact == 'windows-x64'
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        if: matrix.artifact == 'windows-x64'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+
       - name: Linux build packages
         if: runner.os == 'Linux'
         run: |
@@ -117,6 +129,26 @@ jobs:
         if: runner.os == 'Linux'
         run: python3 scripts/build_release.py --triplet "${{ matrix.triplet }}" --artifact "${{ matrix.artifact }}"
 
+      - name: Build Windows all-in-one package
+        if: matrix.artifact == 'windows-x64'
+        shell: pwsh
+        run: |
+          Push-Location webui
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          python scripts/package_windows_all.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.artifact == 'windows-x64'
+        with:
+          name: DeepSukiQQNT-Windows-x64
+          path: dist/DeepSukiQQNT-Windows-x64.zip
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         with:
           name: qqnt_onebot-${{ matrix.artifact }}
@@ -152,7 +184,10 @@ jobs:
           {
             echo "DeepSuki QQNT ${tag}"
             echo
-            echo "每个压缩包里是一个平台的 qqnt_onebot 和 LICENSE。发布包没有 PDB，没有签名服务，也没有签名运行时库。"
+            echo "Windows x64 的 DeepSukiQQNT-Windows-x64.zip 自带 Python、WebUI 和 QQNT，解压后双击 启动.bat 即可运行，不需要另装 Python；QQNT 和 WebUI 的输出在同一个命令窗口，关闭窗口会停止它们。"
+            echo
+            echo "其余 qqnt_onebot-* 压缩包里是一个平台的 qqnt_onebot 和 LICENSE。"
+            echo "所有发布包都没有 PDB、签名服务或签名运行时库；签名服务可在 WebUI 中部署，或使用 DeepSuki-QSign。"
             echo
             echo "下载后用 SHA256SUMS.txt 核对。校验不一致就不要运行。"
             echo

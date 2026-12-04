@@ -11,6 +11,7 @@ Endpoints:
 """
 
 import json
+import hashlib
 import hmac
 import os
 import re
@@ -19,6 +20,7 @@ import signal
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -30,13 +32,65 @@ STUB_DIR = os.environ.get("DEEPSUKI_STUB_DIR") or os.path.join(BASE_DIR, "stub")
 BASE_DATA_DIR = os.environ.get("DEEPSUKI_QSIGN_DATA_DIR") or os.path.join(BASE_DIR, "data")
 WRAPPER_PATH = os.environ.get("DEEPSUKI_WRAPPER_PATH") or os.path.join(APP_DIR, "wrapper.node")
 API_TOKEN = os.environ.get("DEEPSUKI_QSIGN_API_TOKEN", "")
+MANAGEMENT_TOKEN = os.environ.get("DEEPSUKI_QSIGN_MANAGEMENT_TOKEN", "")
 if len(API_TOKEN) > 512 or any(ord(ch) < 0x21 or ord(ch) > 0x7e for ch in API_TOKEN):
     raise SystemExit("Invalid signing API key")
+if (MANAGEMENT_TOKEN and len(MANAGEMENT_TOKEN) < 16) or len(MANAGEMENT_TOKEN) > 512 or any(ord(ch) < 0x21 or ord(ch) > 0x7e for ch in MANAGEMENT_TOKEN):
+    raise SystemExit("Invalid management API key")
 
 DEFAULT_MACHINE_ID = "0" * 32
 MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_WORKERS = 16
 WORKER_IDLE_SEC = 1800.0
+MANAGEMENT_CONFIG = os.environ.get("DEEPSUKI_QSIGN_MANAGEMENT_CONFIG") or os.path.join(BASE_DATA_DIR, "management.json")
+CONFIG_LOCK = threading.Lock()
+
+
+def _management_config():
+    if not os.path.exists(MANAGEMENT_CONFIG):
+        return {"max_workers": 16, "worker_idle_seconds": 1800}
+    with open(MANAGEMENT_CONFIG, "r", encoding="utf-8") as stream:
+        data = json.load(stream)
+    return _validate_management_config(data)
+
+
+def _validate_management_config(data):
+    if not isinstance(data, dict) or set(data) != {"max_workers", "worker_idle_seconds"}:
+        raise ValueError("unsupported management settings")
+    workers, idle = data["max_workers"], data["worker_idle_seconds"]
+    if type(workers) is not int or not 1 <= workers <= 64:
+        raise ValueError("max_workers must be between 1 and 64")
+    if type(idle) is not int or not 60 <= idle <= 86400:
+        raise ValueError("worker_idle_seconds must be between 60 and 86400")
+    return {"max_workers": workers, "worker_idle_seconds": idle}
+
+
+def _config_revision(config):
+    return hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _save_management_config(config):
+    directory = os.path.dirname(os.path.abspath(MANAGEMENT_CONFIG))
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    name = ""
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory, prefix=".qsign-", delete=False) as stream:
+            name = stream.name
+            json.dump(config, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, MANAGEMENT_CONFIG)
+    finally:
+        if name and os.path.exists(name):
+            os.unlink(name)
+
+
+try:
+    _initial_management_config = _management_config()
+    MAX_WORKERS = _initial_management_config["max_workers"]
+    WORKER_IDLE_SEC = float(_initial_management_config["worker_idle_seconds"])
+except (OSError, ValueError, json.JSONDecodeError) as exc:
+    raise SystemExit(f"Invalid qsign management config: {exc}") from exc
 
 SAFE_CMD_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,192}$")
 HEX32_RE = re.compile(r"^[0-9a-fA-F]{32}$")
@@ -313,6 +367,11 @@ POOL = WorkerPool()
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _management_authorized(self) -> bool:
+        return bool(MANAGEMENT_TOKEN) and hmac.compare_digest(
+            self.headers.get("Authorization", "").encode("utf-8"),
+            f"Bearer {MANAGEMENT_TOKEN}".encode("ascii"))
+
     def _authorized(self) -> bool:
         if not API_TOKEN:
             return True
@@ -323,6 +382,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
 
@@ -343,10 +403,49 @@ class Handler(BaseHTTPRequestHandler):
                 "engine": "qsec-wrapper-node-linux",
                 "channel_supported": True,
             })
+        elif self.path in ("/management/v1/capabilities", "/management/v1/status", "/management/v1/config"):
+            if not self._management_authorized():
+                self._reply(401, {"error": "unauthorized"})
+                return
+            if self.path.endswith("/capabilities"):
+                self._reply(200, {"api_version": "1", "capabilities": ["status", "config"]})
+            elif self.path.endswith("/status"):
+                with POOL._lock:
+                    active_workers = len(POOL._workers)
+                self._reply(200, {"api_version": "1", "ok": True,
+                                  "worker_count": active_workers,
+                                  "runtime_ready": os.path.isfile(WRAPPER_PATH)})
+            else:
+                try:
+                    with CONFIG_LOCK:
+                        settings = _management_config()
+                    self._reply(200, {"settings": settings, "revision": _config_revision(settings),
+                                      "restart_required": settings != _initial_management_config})
+                except (OSError, ValueError, json.JSONDecodeError):
+                    self._reply(500, {"error": "management config cannot be read"})
         else:
             self._reply(404, {"error": "not found"})
 
     def do_POST(self):
+        if self.path in ("/management/v1/validate", "/management/v1/save"):
+            if not self._management_authorized():
+                self._reply(401, {"error": "unauthorized"})
+                return
+            try:
+                req = self._read_json()
+                with CONFIG_LOCK:
+                    current = _management_config()
+                    if req.get("revision") != _config_revision(current):
+                        self._reply(409, {"error": "configuration revision conflict"})
+                        return
+                    updated = _validate_management_config(req.get("settings"))
+                    if self.path.endswith("/save"):
+                        _save_management_config(updated)
+                self._reply(200, {"settings": updated, "revision": _config_revision(updated),
+                                  "restart_required": updated != _initial_management_config})
+            except (ValueError, TypeError, OSError, json.JSONDecodeError):
+                self._reply(400, {"error": "invalid management config"})
+            return
         if not self._authorized():
             self._reply(401, {"error": "unauthorized"})
             return

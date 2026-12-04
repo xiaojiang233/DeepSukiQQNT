@@ -1144,7 +1144,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         }
     }
 
-    void logout() {
+    void logout(std::function<void()> after) {
         stopReconnect();
         ++generation;
         stopLoginTimers();
@@ -1153,8 +1153,15 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         clearEphemeral();
         activeChannelRequestIds.clear();
         const auto prev = flow.state();
+        auto done = std::make_shared<std::function<void()>>(std::move(after));
+        auto finish = [done] {
+            if (!done || !*done) return;
+            auto fn = std::move(*done);
+            *done = nullptr;
+            fn();
+        };
 
-        auto finishLogout = [this, prev](std::string msg) {
+        auto finishLogout = [this, prev, finish](std::string msg) {
             flow.reset();
             store.clear();
             if (transport) {
@@ -1166,6 +1173,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
             if (prev == QrLoginState::Online && callbacks.onOffline) {
                 callbacks.onOffline("logout", "Logout", std::move(msg));
             }
+            finish();
         };
 
         if (prev == QrLoginState::Online && transport) {
@@ -1179,7 +1187,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
             opts.timeout = std::chrono::seconds{5};
             transport->sendRequest(
                 std::move(opts),
-                [weak, logoutGen, prev](std::expected<codec::SsoResponse, msf::SsoError> resp) {
+                [weak, logoutGen, prev, finish](std::expected<codec::SsoResponse, msf::SsoError> resp) {
                     auto self = weak.lock();
                     if (!self || self->generation != logoutGen) return;
                     std::string msg = "logout";
@@ -1199,6 +1207,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                     if (self->callbacks.onOffline) {
                         self->callbacks.onOffline("logout", "Logout", std::move(msg));
                     }
+                    finish();
                 });
             return;
         }
@@ -1306,9 +1315,9 @@ void BotSession::cancel() {
     impl->loop->runInLoop([impl] { impl->cancel(); });
 }
 
-void BotSession::logout() {
+void BotSession::logout(std::function<void()> after) {
     auto impl = impl_;
-    impl->loop->runInLoop([impl] { impl->logout(); });
+    impl->loop->runInLoop([impl, after = std::move(after)]() mutable { impl->logout(std::move(after)); });
 }
 
 msf::SsoRequestId BotSession::sendSsoRequest(msf::SsoRequestOptions options,
@@ -1424,6 +1433,20 @@ std::string BotSession::uid() const {
 std::optional<AccountProfile> BotSession::accountProfile() const {
     std::lock_guard lock(impl_->identityMutex);
     return impl_->cachedProfile;
+}
+
+void BotSession::setAccountProfile(AccountProfile profile) {
+    auto impl = impl_;
+    auto apply = [impl, profile = std::move(profile)]() mutable {
+        impl->store.setAccountProfile(std::move(profile));
+        std::lock_guard lock(impl->identityMutex);
+        impl->cachedProfile = impl->store.accountProfile();
+    };
+    if (impl->loop->isInLoopThread()) {
+        apply();
+    } else {
+        impl->loop->runInLoop(std::move(apply));
+    }
 }
 
 const platform::ClientProfile& BotSession::clientProfile() const noexcept {

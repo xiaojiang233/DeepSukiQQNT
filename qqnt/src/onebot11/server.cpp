@@ -4,6 +4,7 @@
 #include "deepsuki/qqnt/protocol/group_fs.hpp"
 #include "deepsuki/qqnt/protocol/long_msg.hpp"
 #include "deepsuki/qqnt/protocol/qzone.hpp"
+#include <openssl/crypto.h>
 #include "deepsuki/qqnt/protocol/rich_media.hpp"
 #include "deepsuki/qqnt/protocol/system_services.hpp"
 #include "deepsuki/qqnt/runtime/media_pipeline.hpp"
@@ -371,6 +372,7 @@ void sendHttpResponse(
         "HTTP/1.1 " + std::to_string(statusCode) + " " + std::string(reason) + "\r\n"
         "Content-Type: " + std::string(contentType) + "\r\n"
         "Content-Length: " + std::to_string(body.size()) + "\r\n"
+        "Cache-Control: no-store\r\n"
         "Access-Control-Allow-Origin: *\r\n"
         "Connection: " + std::string(closeConnection ? "close" : "keep-alive") + "\r\n\r\n";
     resp.append(body);
@@ -576,6 +578,14 @@ struct OneBot11Server::Impl {
     }
 
     bool checkAuth(const HttpRequest& req, int& outStatus) const {
+        if (config.managementOnly && req.headers.contains("origin")) {
+            outStatus = 403;
+            return false;
+        }
+        if (config.managementOnly && (config.accessToken.empty() || req.query.contains("access_token"))) {
+            outStatus = 401;
+            return false;
+        }
         if (config.accessToken.empty()) {
             return true;
         }
@@ -597,7 +607,8 @@ struct OneBot11Server::Impl {
             outStatus = 401;
             return false;
         }
-        if (provided != config.accessToken) {
+        if (provided.size() != config.accessToken.size() ||
+            CRYPTO_memcmp(provided.data(), config.accessToken.data(), provided.size()) != 0) {
             outStatus = 403;
             return false;
         }
@@ -713,6 +724,7 @@ struct OneBot11Server::Impl {
                          ? "normal"
                          : (msg.chatType == protocol::ChatType::Temp ? "group" : "friend")},
                     {"message_id", messageId},
+                    {"real_id", msg.sequence},
                     {"user_id", msg.senderUin},
                     {"message", buildMessagePayloadJson(nullptr, segs, current->config.postFormat)},
                     {"raw_message", raw},
@@ -985,6 +997,21 @@ struct OneBot11Server::Impl {
             }
         };
 
+        if (config.managementOnly) {
+            if (!config.managementHandler || action.rfind("management/", 0) != 0) {
+                finish(errResp(1404, "Unsupported management action", echo));
+                return;
+            }
+            try {
+                auto result = config.managementHandler(action, params);
+                if (!result) finish(errResp(10003, result.error(), echo));
+                else finish(okResp(std::move(*result), echo));
+            } catch (const std::exception&) {
+                finish(errResp(10003, "Invalid management request", echo));
+            }
+            return;
+        }
+
         if (action == "get_status") {
             const bool online = client->session() && client->session()->isOnline();
             finish(okResp({{"online", online}, {"good", online}}, echo));
@@ -1005,11 +1032,10 @@ struct OneBot11Server::Impl {
                 finish(errResp(10003, "BotSession is not authenticated", echo));
                 return;
             }
-            std::string nick;
-            if (auto prof = client->session()->accountProfile(); prof.has_value()) {
-                nick = prof->nickname;
-            }
-            finish(okResp({{"user_id", client->session()->uin()}, {"nickname", nick}}, echo));
+            const auto uin = client->session()->uin();
+            client->loadSelfProfile([finish = std::move(finish), echo, uin](std::string nick) {
+                finish(okResp({{"user_id", uin}, {"nickname", std::move(nick)}}, echo));
+            });
             return;
         }
 
@@ -1332,6 +1358,7 @@ struct OneBot11Server::Impl {
                             {"time", static_cast<int64_t>(msg.timestamp)},
                             {"message_type", "group"},
                             {"message_id", storedId.value_or(static_cast<int64_t>(msg.sequence))},
+                            {"real_id", msg.sequence},
                             {"group_id", msg.peerUin},
                             {"user_id", msg.senderUin},
                             {"sender", {{"user_id", msg.senderUin}, {"nickname", msg.senderName}, {"card", msg.senderCard}}},
@@ -1659,7 +1686,8 @@ struct OneBot11Server::Impl {
             return;
         }
 
-        if (action == "qzone_list_albums" || action == "qzone_list_photos" || action == "qzone_list_group_albums") {
+        if (action == "qzone_list_albums" || action == "qzone_list_photos" || action == "qzone_list_group_albums" ||
+            action == "qzone_list_feeds") {
             if (!client->session() || !client->session()->isOnline()) {
                 finish(errResp(10003, "BotSession is not online", echo));
                 return;
@@ -1677,9 +1705,14 @@ struct OneBot11Server::Impl {
                     const auto gtk = protocol::qzoneGtk(pskey);
                     std::string url;
                     if (action == "qzone_list_photos") {
-                        url = protocol::qzonePhotoListUrl(hostUin, params.value("album_id", std::string{}), gtk, static_cast<uint32_t>(params.value("page", 0)), 30);
+                        url = protocol::qzonePhotoListUrl(hostUin, selfUin, getJsonString(params, "album_id"), gtk,
+                            static_cast<uint32_t>(std::min<uint64_t>(getJsonU64(params, "page"), UINT32_MAX)), 30);
                     } else if (action == "qzone_list_group_albums") {
-                        url = protocol::qunAlbumListUrl(params.value("group_id", hostUin), gtk);
+                        const auto group = getJsonU64(params, "group_id");
+                        url = protocol::qunAlbumListUrl(group ? group : hostUin, gtk);
+                    } else if (action == "qzone_list_feeds") {
+                        const auto pos = static_cast<uint32_t>(std::min<uint64_t>(getJsonU64(params, "pos"), 500));
+                        url = protocol::qzoneFeedListUrl(selfUin, gtk, pos);
                     } else {
                         url = protocol::qzoneAlbumListUrl(hostUin, selfUin, gtk, 0, 30);
                     }
@@ -1716,7 +1749,34 @@ struct OneBot11Server::Impl {
             const auto album = getJsonString(params, "album_id");
             const auto photo = getJsonString(params, "photo_id");
             const auto name = getJsonString(params, "name");
-            if ((action == "qzone_publish" && content.empty()) ||
+            if (action == "qzone_publish" && params.contains("visibility") && !params["visibility"].is_string()) {
+                finish(errResp(10002, "visibility must be a string", echo)); return;
+            }
+            const auto visibility = getJsonString(params, "visibility", "public");
+            if (action == "qzone_publish" && visibility != "public" &&
+                visibility != "friends" && visibility != "private") {
+                finish(errResp(10002, "visibility must be public, friends or private", echo)); return;
+            }
+            std::vector<std::string> zoneImages;
+            if (action == "qzone_publish" && params.contains("images")) {
+                if (!params["images"].is_array() || params["images"].size() > 9) {
+                    finish(errResp(10002, "images must be an array of at most 9 base64 images", echo)); return;
+                }
+                std::size_t totalBytes = 0;
+                for (const auto& image : params["images"]) {
+                    if (!image.is_string()) { finish(errResp(10002, "invalid QZone image", echo)); return; }
+                    const auto value = image.get<std::string>();
+                    if (!value.starts_with("base64://") || value.size() <= 9) {
+                        finish(errResp(10002, "QZone images must use base64://", echo)); return;
+                    }
+                    totalBytes += value.size() - 9;
+                    if (totalBytes > 6U * 1024U * 1024U) {
+                        finish(errResp(10002, "QZone images exceed size limit", echo)); return;
+                    }
+                    zoneImages.push_back(value.substr(9));
+                }
+            }
+            if ((action == "qzone_publish" && content.empty() && zoneImages.empty()) ||
                 (action == "qzone_comment" && (content.empty() || tid.empty())) ||
                 (action == "qzone_delete" && tid.empty()) ||
                 (action == "qzone_create_album" && name.empty()) ||
@@ -1749,12 +1809,12 @@ struct OneBot11Server::Impl {
                     endpoint += "cgi_del_photo"; form["topicId"] = album; form["lloc"] = photo;
                 }
             }
-            client->fetchCookies({"qzone.qq.com"}, [finish = std::move(finish), echo, self, endpoint, form = std::move(form), loop = client->session()->eventLoop()](auto cookies) mutable {
+            client->fetchCookies({"qzone.qq.com"}, [finish = std::move(finish), echo, self, endpoint, action, content, visibility, zoneImages = std::move(zoneImages), form = std::move(form), loop = client->session()->eventLoop()](auto cookies) mutable {
                 if (!cookies) { finish(errResp(10003, cookies.error(), echo)); return; }
                 const auto it = cookies->find("qzone.qq.com");
                 if (it == cookies->end() || it->second.empty()) { finish(errResp(10003, "qzone p_skey cookie was not returned", echo)); return; }
                 const auto url = "https://user.qzone.qq.com/proxy/domain/" + endpoint + "?g_tk=" + std::to_string(protocol::qzoneGtk(it->second));
-                protocol::qzoneHttpPost(loop, url, self, it->second, std::move(form), [finish = std::move(finish), echo](auto response) {
+                auto complete = [finish = std::move(finish), echo, action](auto response) {
                     if (!response) { finish(errResp(10003, response.error(), echo)); return; }
                     if (response->status < 200 || response->status >= 300) { finish(errResp(10003, "QZone HTTP status " + std::to_string(response->status), echo)); return; }
                     nlohmann::json body = nlohmann::json::parse(response->body, nullptr, false);
@@ -1769,8 +1829,21 @@ struct OneBot11Server::Impl {
                     if (body["code"].get<int>() != 0 || (body.contains("subcode") && body["subcode"].is_number_integer() && body["subcode"].get<int>() != 0)) {
                         finish(errResp(10003, "QZone rejected the request (code " + std::to_string(body["code"].get<int>()) + ")", echo)); return;
                     }
+                    if (action == "qzone_publish") {
+                        const bool hasTid = (body.contains("tid") && body["tid"].is_string() && !body["tid"].get<std::string>().empty()) ||
+                            (body.contains("t1_tid") && body["t1_tid"].is_string() && !body["t1_tid"].get<std::string>().empty()) ||
+                            (body.contains("data") && body["data"].is_object() && body["data"].contains("tid") &&
+                             body["data"]["tid"].is_string() && !body["data"]["tid"].get<std::string>().empty());
+                        if (!hasTid) { finish(errResp(10003, "QZone publish result is uncertain: missing post ID", echo)); return; }
+                    }
                     finish(okResp(body, echo));
-                });
+                };
+                if (action == "qzone_publish") {
+                    protocol::qzonePublish(loop, self, it->second, content.empty() ? " " : content,
+                                           std::move(zoneImages), visibility, std::move(complete));
+                } else {
+                    protocol::qzoneHttpPost(loop, url, self, it->second, std::move(form), std::move(complete));
+                }
             });
             return;
         }
@@ -2404,6 +2477,15 @@ struct OneBot11Server::Impl {
             if (action.empty()) {
                 sendHttpResponse(conn, 404, "Not Found", "application/json", errResp(1404, "Action path required").dump(), true);
                 return;
+            }
+            if (config.managementOnly) {
+                const bool isRead = action == "management/capabilities" || action == "management/status" ||
+                    action == "management/config" || action == "management/suki" || action == "management/qr" || action == "management/logs";
+                if ((isRead && req.method != "get") || (!isRead && req.method != "post")) {
+                    sendHttpResponse(conn, 405, "Method Not Allowed", "application/json",
+                                     errResp(1405, "Method not allowed").dump(), true);
+                    return;
+                }
             }
 
             nlohmann::json params = queryMapToParams(req.query);

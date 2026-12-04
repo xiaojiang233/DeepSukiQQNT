@@ -14,4 +14,10 @@ if(DEEPSUKI_QQNT_BUILD_TESTS)
     if(Python3_Interpreter_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/qsign/tests")
         add_test(NAME qsign_auth COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}/qsign/tests")
     endif()
+    if(Python3_Interpreter_FOUND AND TARGET qqnt_onebot)
+        add_test(NAME qqnt_management_integration
+            COMMAND "${CMAKE_COMMAND}" -E env "QQNT_ONEBOT_BIN=$<TARGET_FILE:qqnt_onebot>"
+                "${Python3_EXECUTABLE}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}/qqnt/tests"
+                -p test_management_integration.py)
+    endif()
 endif()

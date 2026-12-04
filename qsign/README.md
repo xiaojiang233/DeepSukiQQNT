@@ -21,6 +21,8 @@ bash start.sh --host 127.0.0.1 --port 18080
 
 启用后，`/sign` 和 `/channel/*` 请求需要 `Authorization: Bearer <Key>`。`/healthz` 不需要 Key。`start.sh --test` 会使用当前环境变量里的 Key；服务端留空时请求不鉴权。
 
+可选管理接口：设置独立的 `DEEPSUKI_QSIGN_MANAGEMENT_TOKEN`（至少 16 个不含空格的可打印 ASCII 字符）后，`GET /management/v1/capabilities`、`/status`、`/config` 及 `POST /management/v1/validate`、`/save` 接受该令牌的 Bearer 认证。可管理最大 worker 数量和空闲回收时间；配置写入数据目录中的 `management.json`，重启后生效。未设置管理令牌时接口拒绝访问；它不改变签名接口的认证设置。
+
 ## Docker
 
 在仓库根目录运行：

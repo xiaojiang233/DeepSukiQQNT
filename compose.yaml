@@ -16,6 +16,7 @@ services:
       - "127.0.0.1:18080:18080"
     environment:
       DEEPSUKI_QSIGN_API_TOKEN: "${DEEPSUKI_QSIGN_API_TOKEN:-}"
+      DEEPSUKI_QSIGN_MANAGEMENT_TOKEN: "${DEEPSUKI_QSIGN_MANAGEMENT_TOKEN:-}"
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
       - qsign-app:/opt/deepsuki-qsign/app
@@ -60,6 +61,8 @@ services:
       - "${QQNT_BIND:-127.0.0.1}:5700:5700"
     environment:
       DEEPSUKI_QSIGN_API_TOKEN: "${DEEPSUKI_QSIGN_API_TOKEN:-}"
+      DEEPSUKI_QQNT_MANAGEMENT_TOKEN: "${DEEPSUKI_QQNT_MANAGEMENT_TOKEN:-}"
+      DEEPSUKI_QQNT_MANAGEMENT_HOST: "0.0.0.0"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -80,9 +83,49 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  webui:
+    profiles: ["full"]
+    build:
+      context: ./webui
+    image: deepsuki-qqnt-webui:local
+    restart: unless-stopped
+    init: true
+    depends_on:
+      qqnt:
+        condition: service_healthy
+    ports:
+      - "${WEBUI_BIND:-127.0.0.1}:6099:6099"
+    environment:
+      DEEPSUKI_WEBUI_PASSWORD: "${DEEPSUKI_WEBUI_PASSWORD:-}"
+      DEEPSUKI_ONEBOT_URL: "http://qqnt:5700"
+      DEEPSUKI_ONEBOT_TOKEN: "${DEEPSUKI_ONEBOT_TOKEN:-}"
+      DEEPSUKI_QQNT_MANAGEMENT_URL: "http://qqnt:6098"
+      DEEPSUKI_QQNT_MANAGEMENT_TOKEN: "${DEEPSUKI_QQNT_MANAGEMENT_TOKEN:-}"
+      DEEPSUKI_QSIGN_URL: "http://qsign:18080"
+      DEEPSUKI_QSIGN_MANAGEMENT_TOKEN: "${DEEPSUKI_QSIGN_MANAGEMENT_TOKEN:-}"
+      DEEPSUKI_WEBUI_SECURE_COOKIE: "${DEEPSUKI_WEBUI_SECURE_COOKIE:-0}"
+    volumes:
+      - webui-data:/data
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - deepsuki
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6099/', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   deepsuki:
 
 volumes:
   qsign-app:
     name: deepsuki-qsign_qsign-app
+  webui-data:

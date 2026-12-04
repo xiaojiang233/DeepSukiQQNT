@@ -720,6 +720,10 @@ void BotClient::setSukiCommandEnabled(bool enabled) {
     impl_->sukiCommandEnabled.store(enabled);
 }
 
+bool BotClient::sukiCommandEnabled() const noexcept {
+    return impl_->sukiCommandEnabled.load();
+}
+
 void BotClient::sendGroupMessage(
     uint64_t groupUin,
     std::vector<protocol::MessageSegment> segments,
@@ -1431,6 +1435,38 @@ void BotClient::fetchStranger(
             return res;
         },
         std::move(callback));
+}
+
+void BotClient::loadSelfProfile(std::function<void(std::string nickname)> callback) {
+    if (!impl_->session || impl_->session->uin() == 0) {
+        if (callback) callback({});
+        return;
+    }
+    if (auto prof = impl_->session->accountProfile(); prof && !prof->nickname.empty()) {
+        if (callback) callback(prof->nickname);
+        return;
+    }
+    if (!impl_->session->isOnline()) {
+        if (callback) callback({});
+        return;
+    }
+    const uint64_t uin = impl_->session->uin();
+    std::weak_ptr<session::BotSession> weakSession = impl_->session;
+    fetchStranger(uin, [weakSession, callback = std::move(callback)](auto res) {
+        std::string nick;
+        if (res.has_value() && !res->nickname.empty()) {
+            nick = res->nickname;
+            if (auto session = weakSession.lock()) {
+                auto profile = session->accountProfile().value_or(session::AccountProfile{});
+                profile.nickname = nick;
+                if (res->age <= 255) {
+                    profile.age = static_cast<std::uint8_t>(res->age);
+                }
+                session->setAccountProfile(std::move(profile));
+            }
+        }
+        if (callback) callback(std::move(nick));
+    });
 }
 
 void BotClient::fetchGroupExtra(

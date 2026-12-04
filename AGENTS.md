@@ -2,6 +2,12 @@
 
 用户要求安装、部署或跑起来 DeepSuki QQNT 时，按本文操作。细节以 [README.md](README.md)、[qqnt/CONFIGURATION.md](qqnt/CONFIGURATION.md) 和 [qsign/README.md](qsign/README.md) 为准。先检查机器，再询问签名服务，然后部署。不要跳过环境检查，也不要替用户决定使用谁的签名服务。
 
+## 代码与变更
+
+- 根目录有 `.codegraph/` 时，定位和理解代码先使用 CodeGraph；没有索引时不要擅自创建。
+- 修改前检查 Git 状态并保留已有更改。配置、令牌、二维码、登录凭据和聊天数据不加入 Git 或公开日志。
+- 更改代码、部署或文档后，按影响范围执行构建与测试；实际验证与模拟验证要分别说明。
+
 ## 1. 检查运行环境
 
 动手之前先查清并告诉用户：
@@ -17,10 +23,13 @@
 
 | 机器 | 主程序压缩包 |
 | --- | --- |
+| Windows x86-64（一键运行，含 WebUI） | `DeepSukiQQNT-Windows-x64.zip` |
 | Windows x86-64 | `qqnt_onebot-windows-x64.zip` |
 | Windows ARM64 | `qqnt_onebot-windows-arm64.zip` |
 | Linux x86-64 | `qqnt_onebot-linux-x64.tar.gz` |
 | Linux ARM64 | `qqnt_onebot-linux-arm64.tar.gz` |
+
+Windows x86-64 家用电脑优先用 `DeepSukiQQNT-Windows-x64.zip`：包内自带 Python、WebUI 和 QQNT，解压后双击 `启动.bat`，输出集中在一个命令窗口，关闭窗口会结束由它启动的进程。首次启动在包内 `data/` 生成配置和密码，不改动已有安装。签名服务在 WebUI 的「签名服务」页面一键部署，仍要先让用户确认数据会发往哪台机器。
 
 没有 macOS 安装包。家用 Mac 若要在本机运行主程序，使用 Docker 构建本仓库镜像；Apple 芯片上的签名服务仍按 ARM64 处理。
 
@@ -31,16 +40,17 @@
 按检查结果限制选项：
 
 - **ARM64**（Linux ARM64、Windows ARM64、Apple 芯片）：不能在本机搭建签名服务。只询问签名服务链接。
-- **Windows 且没有开启 WSL2**：告诉用户，要在这台电脑上搭建签名服务，需要先开启 WSL2。把 `wsl --install`、重启，以及重启后 `wsl -l -v` 应显示 VERSION 2 的步骤给用户。用户完成并确认开启后，再提供「自己搭建」和「输入链接」两个选择。用户不开启时，只能输入链接。不要擅自改 Windows 功能。
-- **Linux x86-64，或已经开启 WSL2 的 Windows x86-64**：询问用户二选一，自己搭建，或输入已有签名服务的完整链接。链接写入 `qq.sign_url`，形式如 `http://127.0.0.1:18080/sign`。
+- **Windows x86-64**：询问用户选择本机原生 DeepSuki-QSign、WSL2 自建服务或输入已有链接。原生版本无需 WSL2；使用 WSL2 时若未开启，说明 `wsl --install`、重启和 `wsl -l -v` 的步骤，不要擅自改 Windows 功能。
+- **Linux x86-64**：询问用户二选一，自己搭建，或输入已有签名服务的完整链接。链接写入 `qq.sign_url`，形式如 `http://127.0.0.1:18080/sign`。
 
 自己搭建时：
 
 - 服务器用 Docker：在仓库根目录执行 `docker compose up -d --build qsign`，等健康检查通过。首次启动会下载运行时包，健康检查的初始等待期是 5 分钟。
 - 家用 Linux x86-64：按 [qsign/README.md](qsign/README.md) 在本机编译并监听 `127.0.0.1:18080`。主程序的 `qq.sign_url` 使用 `http://127.0.0.1:18080/sign`。
 - 家用 Windows x86-64：在 WSL2 的 Linux x86-64 发行版里按上面的源码步骤搭建。Windows 上的主程序通过 `http://127.0.0.1:18080/sign` 访问它。本机回环不通时，改用 WSL 的地址并告诉用户。
+- 家用 Windows x86-64 原生方案：使用 [DeepSuki-QSign](https://github.com/xiaojiang233/DeepSuki-QSign) 官方发布包，核对 Release 的 SHA-256，首次运行由程序下载并校验原版 QQ 运行时。主程序连接 `http://127.0.0.1:18080/sign`，Windows 签名服务对应 `windows-latest` 平台。切换已有账号的平台可能需要重新登录，保留原配置和设备标识，并先告知用户；真实账号登录需实际验证。
 
-不要下载或运行他人编译的签名服务程序。运行时库仍由用户自己的 `qsign/start.sh` 或 Docker 入口在首次启动时下载并校验。
+不要下载或运行第三方编译的签名服务程序。用户选择本项目官方的 Windows 发布包时须核对 Release 校验值；Linux 运行时库由用户自己的 `qsign/start.sh` 或 Docker 入口在首次启动时下载并校验。
 
 用户要启用 Key 时，生成一串不含空格的随机可打印 ASCII，同时设到签名服务和主程序的 `DEEPSUKI_QSIGN_API_TOKEN`。主程序也可以把同一值写入 `qq.sign_api_key`，非空环境变量优先。
 
@@ -49,6 +59,8 @@
 配置文件已存在时，不要执行 `--init-config`。它会覆盖原文件，里面的设备标识也会变。
 
 ### 服务器：Docker
+
+用户选择自己搭建签名服务且需要 WebUI 时，可以使用 README 的完整部署方案：Linux x86-64 在仓库根目录运行 `sudo python3 scripts/compose_up.py`。该脚本创建不提交的 `.env.stack`、关联三个服务，配置已存在时只检查和复用，不改设备标识。脚本不支持 ARM64 或外部签名链接；不符合条件时使用下方手动流程。部署前先检查已有配置和 `.env.stack`，不要覆盖、打印其内容或暴露生成的令牌。后续 Compose 命令使用 `--env-file .env.stack --profile full`；告知用户 WebUI 地址、管理员密码存放位置，并验证管理接口与服务连接。
 
 在仓库根目录操作。自己搭建签名服务时，按 README「快速开始（Docker）」生成 `deploy/qqnt/data/config.json`，把需要从宿主机访问的端点 `host` 改为 `0.0.0.0`，设置 `access_token`，再执行：
 
@@ -72,9 +84,15 @@ services:
       - 这里换成用户给出的链接
 ```
 
-然后执行 `docker compose up -d --no-deps --build qqnt`。之后的 `run`、`logs`、`restart` 也带上 `--no-deps`，避免 Compose 把本地签名服务拉起来。
+然后执行 `docker compose up -d --no-deps --build qqnt`。之后 `run` 和 `restart` 带上 `--no-deps`；查看日志使用 `docker compose logs -f qqnt`，该命令不启动依赖且不接受 `--no-deps`。
 
-默认只把 5700 发布到宿主机回环。用户要从别的机器访问时，先让用户确认，再设置 `QQNT_BIND=0.0.0.0`，并保证端点写了 `access_token`。端点用了 5700 以外的端口时，在 `compose.yaml` 的 `ports` 里加上对应发布。不要执行 `docker compose down -v`。
+默认 5700、18080 和 WebUI 6099 只发布到宿主机回环。用户要从别的机器访问时，先让用户确认；OneBot 需设置 `QQNT_BIND=0.0.0.0` 并保证端点写了 `access_token`，WebUI 优先使用受信任的 HTTPS 反向代理。端点用了 5700 以外的端口时，在 `compose.yaml` 的 `ports` 里加上对应发布。不要执行 `docker compose down -v`。
+
+### 家用电脑：Windows 一键运行包
+
+Windows x86-64 优先下载 `DeepSukiQQNT-Windows-x64.zip`，核对 SHA-256 后解压，双击 `启动.bat`。包内已经有 Python、WebUI 和 QQNT，不需要另装 Python；QQNT 和 WebUI 共用一个命令窗口，关闭窗口或按 Ctrl+C 会结束由它启动的进程。首次启动会在包内 `data/` 生成配置、管理员密码和 OneBot 令牌，不改动其他安装。
+
+打开 `http://127.0.0.1:6099`，用启动窗口显示的管理员密码登录。签名服务未运行时，登录页不会请求二维码；到「签名服务」页面点击「一键下载并启动」，首次会下载并校验 DeepSuki-QSign 和官方 QQ 运行时。签名地址默认是 `http://127.0.0.1:18080/sign`，平台是 `windows-latest`。真实账号登录仍需实际扫码验证。
 
 ### 家用电脑：预编译主程序
 

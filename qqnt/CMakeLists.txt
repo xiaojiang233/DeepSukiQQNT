@@ -47,6 +47,7 @@ add_library(deepsuki_qqnt STATIC
     src/protocol/group_fs.cpp
     src/protocol/long_msg.cpp
     src/protocol/qzone.cpp
+    src/management/config.cpp
     src/runtime/bot_client.cpp
     src/runtime/media_pipeline.cpp
     src/onebot11/cq_codec.cpp

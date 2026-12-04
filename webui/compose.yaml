@@ -1,0 +1,26 @@
+services:
+  webui:
+    build: .
+    image: deepsuki-qqnt-webui:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6099:6099"
+    environment:
+      DEEPSUKI_WEBUI_PASSWORD: ${DEEPSUKI_WEBUI_PASSWORD:?Set an administrator password of at least 12 characters}
+      DEEPSUKI_ONEBOT_URL: ${DEEPSUKI_ONEBOT_URL:-http://host.docker.internal:5700}
+      DEEPSUKI_ONEBOT_WS_URL: ${DEEPSUKI_ONEBOT_WS_URL:-}
+      DEEPSUKI_ONEBOT_TOKEN: ${DEEPSUKI_ONEBOT_TOKEN:-}
+      DEEPSUKI_QQNT_MANAGEMENT_URL: ${DEEPSUKI_QQNT_MANAGEMENT_URL:-}
+      DEEPSUKI_QQNT_MANAGEMENT_TOKEN: ${DEEPSUKI_QQNT_MANAGEMENT_TOKEN:-}
+      DEEPSUKI_QSIGN_URL: ${DEEPSUKI_QSIGN_URL:-http://host.docker.internal:18080}
+      DEEPSUKI_QSIGN_MANAGEMENT_TOKEN: ${DEEPSUKI_QSIGN_MANAGEMENT_TOKEN:-}
+      DEEPSUKI_WEBUI_SECURE_COOKIE: ${DEEPSUKI_WEBUI_SECURE_COOKIE:-0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - webui-data:/data
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  webui-data:

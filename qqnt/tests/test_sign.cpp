@@ -11,12 +11,41 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <future>
 #include <mutex>
 #include <string>
 #include <thread>
 
 using namespace deepsuki::qqnt;
+
+TEST_CASE("QQNT can use an explicitly configured external signing service", "[sign][external]") {
+    const char* url = std::getenv("DEEPSUKI_TEST_QSIGN_URL");
+    if (!url || !*url) SKIP("DEEPSUKI_TEST_QSIGN_URL is not set");
+    trantor::EventLoopThread thread("external-qsign-test");
+    thread.run();
+    auto* loop = thread.getLoop();
+    {
+        sign::QSignClient client(loop);
+        const std::string machineId = "000102030405060708090a0b0c0d0e0f";
+        std::promise<std::expected<sign::SecurityChannelBatch, std::string>> session;
+        client.updateChannelSession(url, "0", machineId, "", std::chrono::seconds{10},
+            [&](auto result) { session.set_value(std::move(result)); });
+        const auto sessionResult = session.get_future().get();
+        REQUIRE(sessionResult.has_value());
+        REQUIRE(sessionResult->supported);
+        const std::array<std::uint8_t, 8> src{0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77};
+        std::promise<std::expected<sign::QSignResult, std::string>> signedPromise;
+        client.signWithTimeout(url, "wtlogin.trans_emp", 4096, src, std::chrono::seconds{10},
+            [&](auto result) { signedPromise.set_value(std::move(result)); }, "0", machineId);
+        const auto result = signedPromise.get_future().get();
+        REQUIRE(result.has_value());
+        CHECK_FALSE(result->sign.empty());
+        client.closeChannelSession(url, machineId);
+    }
+    loop->quit();
+    thread.wait();
+}
 
 TEST_CASE("qsign bounds requests queued while its loop is busy", "[sign][backpressure]") {
     trantor::EventLoopThread thread("qsign-backpressure-test");

@@ -1,6 +1,7 @@
 /build/
 /out/
 /dist/
+/release/
 /build-windows-local.bat
 /build-windows.log
 /local/
@@ -25,4 +26,5 @@ deploy/qqnt/data/
 deploy/qsign/data/
 deploy/qsign/logs/
 .env
+.env.stack
 compose.override.yaml

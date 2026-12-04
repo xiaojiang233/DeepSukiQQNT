@@ -1,6 +1,9 @@
 #include "deepsuki/qqnt/onebot11/cq_codec.hpp"
 #include "deepsuki/qqnt/onebot11/config.hpp"
 #include "deepsuki/qqnt/onebot11/server.hpp"
+#include "deepsuki/qqnt/management/config.hpp"
+#include "deepsuki/qqnt/net/http_ws_util.hpp"
+#include "deepsuki/qqnt/version.hpp"
 #include "deepsuki/qqnt/platform/profile.hpp"
 #include "deepsuki/qqnt/runtime/bot_client.hpp"
 #include "deepsuki/qqnt/session/bot_session.hpp"
@@ -18,6 +21,8 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
+#include <ctime>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -182,6 +187,7 @@ struct ServerCliOptions {
     std::string deviceName{"DeepSuki-QQNT"};
     std::string guidHex;
     std::string signUrl{std::string(platform::kDefaultQSignUrl)};
+    bool signUrlFromCli{false};
     std::string signApiKey;
     std::string msfHost{std::string(platform::kMsfHost)};
     std::uint16_t msfPort{platform::kMsfPort};
@@ -193,7 +199,9 @@ struct ServerCliOptions {
 
     std::string keystorePath;
     bool autoLogin{true};
+    bool deferLogin{false};
     bool sukiCommand{true};
+    bool sukiCommandForcedOff{false};
     std::string qrFile{"qrcode.png"};
     bool keepQr{false};
     bool qrAscii{false};
@@ -237,6 +245,7 @@ void printUsage() {
         << "  --guid 32_HEX              fixed 16-byte device GUID in hex\n"
         << "  --keystore PATH            login ticket file (default keystore.json beside --config)\n"
         << "  --no-auto-login            ignore a saved keystore and always show a QR code\n"
+        << "  --defer-login              wait for a management request before starting QR login\n"
         << "  --no-suki-command          disable the built-in #suki status command\n"
         << "  --qr-file PATH             output QR PNG path (default qrcode.png)\n"
         << "  --keep-qr                  do not delete QR PNG after login finishes\n"
@@ -448,6 +457,7 @@ bool parseArgs(int argc, char** argv, ServerCliOptions& opt) {
             opt.ob11.enableHeartbeats = false;
         } else if (arg == "--sign-url") {
             if (!next(opt.signUrl)) return false;
+            opt.signUrlFromCli = true;
         } else if (arg == "--msf-host") {
             if (!next(opt.msfHost)) return false;
         } else if (arg == "--msf-port") {
@@ -471,8 +481,11 @@ bool parseArgs(int argc, char** argv, ServerCliOptions& opt) {
             if (!next(opt.keystorePath)) return false;
         } else if (arg == "--no-auto-login") {
             opt.autoLogin = false;
+        } else if (arg == "--defer-login") {
+            opt.deferLogin = true;
         } else if (arg == "--no-suki-command") {
             opt.sukiCommand = false;
+            opt.sukiCommandForcedOff = true;
         } else if (arg == "--qr-file") {
             if (!next(opt.qrFile)) return false;
         } else if (arg == "--keep-qr") {
@@ -694,11 +707,137 @@ int main(int argc, char** argv) {
 
     auto botSession = std::make_shared<session::BotSession>(loop, std::move(sessionCfg));
     auto botClient = std::make_shared<runtime::BotClient>(botSession);
+    struct ManagementLog {
+        std::mutex mutex;
+        std::deque<nlohmann::json> items;
+        void append(std::string_view level, std::string_view message) {
+            std::lock_guard lock(mutex);
+            if (items.size() >= 200) items.pop_front();
+            items.push_back({{"time", static_cast<std::int64_t>(std::time(nullptr))},
+                             {"level", level}, {"source", "qqnt"}, {"message", message}});
+        }
+    };
+    auto managementLog = std::make_shared<ManagementLog>();
     botClient->setSukiCommandEnabled(opt.sukiCommand);
     if (!opt.configuredEndpoints) opt.endpoints.push_back({"default", "http_ws", opt.ob11});
     std::vector<std::shared_ptr<onebot11::OneBot11Server>> ob11Servers;
     for (const auto& endpoint : opt.endpoints)
         ob11Servers.push_back(std::make_shared<onebot11::OneBot11Server>(loop, botClient, endpoint.server));
+
+    // A separate HTTP-only listener is enabled only with an independent management token.
+    std::shared_ptr<onebot11::OneBot11Server> managementServer;
+    if (const char* token = std::getenv("DEEPSUKI_QQNT_MANAGEMENT_TOKEN"); token && *token) {
+        const std::string managementToken(token);
+        if (managementToken.size() < 16 || managementToken.size() > 512 ||
+            std::any_of(managementToken.begin(), managementToken.end(), [](unsigned char c) { return c < 0x21 || c > 0x7e; })) {
+            std::cerr << "[management] Invalid management token\n";
+            return 2;
+        }
+        onebot11::OneBot11Config cfg;
+        cfg.managementOnly = true;
+        cfg.accessToken = managementToken;
+        cfg.enableHttp = true;
+        cfg.enableWs = false;
+        cfg.enableHeartbeats = false;
+        cfg.httpPort = 6098;
+        if (const char* host = std::getenv("DEEPSUKI_QQNT_MANAGEMENT_HOST"); host && *host) cfg.host = host;
+        if (const char* port = std::getenv("DEEPSUKI_QQNT_MANAGEMENT_PORT"); port && *port) {
+            try {
+                const auto parsed = std::stoul(port);
+                if (parsed == 0 || parsed > 65535) throw std::out_of_range("port");
+                cfg.httpPort = static_cast<std::uint16_t>(parsed);
+            } catch (...) {
+                std::cerr << "[management] Invalid management port\n";
+                return 2;
+            }
+        }
+        cfg.managementHandler = [botSession, botClient, managementLog, configPath = opt.configPath, qrFile = opt.qrFile,
+                                 sukiForcedOff = opt.sukiCommandForcedOff,
+                                 signUrl = opt.signUrl, signUrlFromCli = opt.signUrlFromCli,
+                                 keystorePath = opt.keystorePath](
+            const std::string& action, const nlohmann::json& params) -> std::expected<nlohmann::json, std::string> {
+            using Json = nlohmann::json;
+            using session::QrLoginState;
+            const auto state = botSession->state();
+            if (action == "management/capabilities")
+                return Json{{"api_version", "1"}, {"app_version", std::string(kFrameworkVersion)},
+                            {"capabilities", {"status", "config", "login", "qr", "logs", "logout"}}};
+            if (action == "management/status") {
+                const char* label = "unknown";
+                switch (state) {
+                    case QrLoginState::Idle: label = "idle"; break;
+                    case QrLoginState::WaitingForScan: label = "waiting_for_scan"; break;
+                    case QrLoginState::WaitingForConfirmation: label = "waiting_for_confirmation"; break;
+                    case QrLoginState::Confirmed: label = "confirmed"; break;
+                    case QrLoginState::Authenticated: label = "authenticated"; break;
+                    case QrLoginState::Online: label = "online"; break;
+                    case QrLoginState::Expired: label = "expired"; break;
+                    case QrLoginState::Cancelled: label = "cancelled"; break;
+                    case QrLoginState::Failed: label = "failed"; break;
+                }
+                const auto [safeSignUrl, hidden] = management::redactSignUrlForDisplay(signUrl);
+                return Json{{"state", label}, {"online", botSession->isOnline()},
+                            {"reconnecting", botSession->isReconnecting()},
+                            {"sign_url", safeSignUrl}, {"sign_url_hidden", hidden},
+                            {"sign_url_from_cli", signUrlFromCli}};
+            }
+            if (action == "management/config") return management::readConfig(configPath);
+            if (action == "management/suki") {
+                auto result = management::readSukiSetting(configPath);
+                if (!result) return std::unexpected(result.error());
+                (*result)["active"] = botClient->sukiCommandEnabled();
+                (*result)["forced_off"] = sukiForcedOff;
+                return result;
+            }
+            if (action == "management/suki/save") {
+                if (sukiForcedOff && params.is_object() && params.contains("enabled") &&
+                    params["enabled"].is_boolean() && params["enabled"].get<bool>())
+                    return std::unexpected("suki command disabled by startup option");
+                auto result = management::saveSukiSetting(configPath, params);
+                if (!result) return std::unexpected(result.error());
+                botClient->setSukiCommandEnabled((*result)["enabled"].get<bool>());
+                (*result)["active"] = botClient->sukiCommandEnabled();
+                (*result)["forced_off"] = sukiForcedOff;
+                return result;
+            }
+            if (action == "management/logs") {
+                std::lock_guard lock(managementLog->mutex);
+                return Json{{"items", managementLog->items}};
+            }
+            if (action == "management/validate") return management::updateEndpoints(configPath, params, false);
+            if (action == "management/save") return management::updateEndpoints(configPath, params, true);
+            if (action == "management/login/start") {
+                if (state == QrLoginState::Idle || state == QrLoginState::Expired ||
+                    state == QrLoginState::Cancelled || state == QrLoginState::Failed) {
+                    botSession->startQrLogin();
+                    return Json{{"started", true}};
+                }
+                return std::unexpected("login is already active or account is online");
+            }
+            if (action == "management/qr") {
+                if (state != QrLoginState::WaitingForScan && state != QrLoginState::WaitingForConfirmation)
+                    return std::unexpected("QR code is not available");
+                std::ifstream in(qrFile, std::ios::binary);
+                if (!in) return std::unexpected("QR code is not available");
+                std::vector<uint8_t> image((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                if (image.empty() || image.size() > 2 * 1024 * 1024)
+                    return std::unexpected("QR code is invalid");
+                return Json{{"png_base64", net::base64Encode(image)}};
+            }
+            if (action == "management/logout") {
+                if (params.contains("start_login") && !params["start_login"].is_boolean())
+                    return std::unexpected("start_login must be a boolean");
+                std::error_code ignored;
+                if (!keystorePath.empty()) std::filesystem::remove(keystorePath, ignored);
+                managementLog->append("info", "已退出登录");
+                if (params.value("start_login", true)) botSession->logout([botSession] { botSession->startQrLogin(); });
+                else botSession->logout();
+                return Json{{"ok", true}};
+            }
+            return std::unexpected("unknown management action");
+        };
+        managementServer = std::make_shared<onebot11::OneBot11Server>(loop, botClient, std::move(cfg));
+    }
 
     std::atomic<int> refreshCount{0};
     std::mutex printMutex;
@@ -723,9 +862,17 @@ int main(int argc, char** argv) {
         std::cout.flush();
     };
 
-    cbs.onStateChanged = [&opt, &printMutex](session::QrLoginState state) {
+    cbs.onStateChanged = [&opt, &printMutex, managementLog](session::QrLoginState state) {
         if (gStopRequested.load()) {
             return;
+        }
+        switch (state) {
+            case session::QrLoginState::WaitingForScan: managementLog->append("info", "等待扫码"); break;
+            case session::QrLoginState::WaitingForConfirmation: managementLog->append("info", "等待手机确认"); break;
+            case session::QrLoginState::Authenticated: managementLog->append("info", "登录凭据已验证，正在注册"); break;
+            case session::QrLoginState::Expired: managementLog->append("warn", "二维码已过期"); break;
+            case session::QrLoginState::Failed: managementLog->append("error", "登录失败"); break;
+            default: break;
         }
         std::lock_guard lock(printMutex);
         switch (state) {
@@ -755,11 +902,12 @@ int main(int argc, char** argv) {
         std::cout.flush();
     };
 
-    cbs.onLoginResult = [&opt, &botSession, &refreshCount, &printMutex, &fastLogin](
+    cbs.onLoginResult = [&opt, &botSession, &refreshCount, &printMutex, &fastLogin, managementLog, managed = bool(managementServer)](
                             bool success, int retcode, std::string message) {
         if (success) {
             return;
         }
+        managementLog->append("error", "登录尝试失败");
         if (botSession->isReconnecting()) {
             std::lock_guard lock(printMutex);
             std::cerr << "[session] reconnect attempt failed ("
@@ -793,14 +941,15 @@ int main(int argc, char** argv) {
             botSession->startQrLogin();
             return;
         }
-        requestStop(1);
+        if (!managed) requestStop(1);
     };
 
-    cbs.onOnline = [&opt, &botSession, &botClient, &refreshCount, &printMutex, &fastLogin]() {
+    cbs.onOnline = [&opt, &botSession, &botClient, &refreshCount, &printMutex, &fastLogin, managementLog]() {
         if (gStopRequested.load()) {
             return;
         }
         fastLogin.store(false);
+        managementLog->append("info", "QQ 会话已上线");
         removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
         refreshCount.store(0);
         const std::uint64_t uin = botSession->uin();
@@ -841,7 +990,8 @@ int main(int argc, char** argv) {
         });
     };
 
-    cbs.onOffline = [&opt, &printMutex](std::string reason, std::string title, std::string message) {
+    cbs.onOffline = [&opt, &printMutex, managementLog, managed = bool(managementServer)](std::string reason, std::string title, std::string message) {
+        managementLog->append("warn", "QQ 会话已离线");
         removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
         {
             std::lock_guard lock(printMutex);
@@ -849,12 +999,13 @@ int main(int argc, char** argv) {
                       << sanitizeForLog(title, 64) << " - "
                       << sanitizeForLog(message, 128) << "\n";
         }
-        if (reason == "kicked") {
+        if (reason == "kicked" && !managed) {
             requestStop(1);
         }
     };
 
-    cbs.onReconnect = [&printMutex](unsigned attempt, std::chrono::milliseconds delay, std::string reason) {
+    cbs.onReconnect = [&printMutex, managementLog](unsigned attempt, std::chrono::milliseconds delay, std::string reason) {
+        managementLog->append("info", "正在尝试重新连接");
         const auto seconds = std::max<long long>(1, (delay.count() + 999) / 1000);
         std::lock_guard lock(printMutex);
         std::cout << "[session] reconnecting in " << seconds << "s (attempt " << attempt
@@ -915,8 +1066,9 @@ int main(int argc, char** argv) {
     {
         std::promise<void> started;
         auto done = started.get_future();
-        loop->runInLoop([&ob11Servers, &started]() {
+        loop->runInLoop([&ob11Servers, &managementServer, &started]() {
             for (auto& server : ob11Servers) server->start();
+            if (managementServer) managementServer->start();
             started.set_value();
         });
         done.wait();
@@ -941,7 +1093,7 @@ int main(int argc, char** argv) {
         botSession->startWithCredentials(
             restored->uin, restored->uid, restored->a2, restored->d2, restored->d2Key);
         restored.reset();
-    } else {
+    } else if (!opt.deferLogin) {
         botSession->startQrLogin();
     }
 
@@ -962,8 +1114,9 @@ int main(int argc, char** argv) {
     {
         std::promise<void> stopped;
         auto done = stopped.get_future();
-        loop->runInLoop([&ob11Servers, &stopped]() {
+        loop->runInLoop([&ob11Servers, &managementServer, &stopped]() {
             for (auto& server : ob11Servers) server->stop();
+            if (managementServer) managementServer->stop();
             stopped.set_value();
         });
         done.wait();
@@ -991,6 +1144,7 @@ int main(int argc, char** argv) {
 
     // Destroy EventLoop-dependent objects before EventLoopThread shuts down.
     ob11Servers.clear();
+    managementServer.reset();
     botClient.reset();
     botSession.reset();
 

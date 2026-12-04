@@ -74,7 +74,8 @@ public:
     void cancel();
 
     // Sends UnRegister (when Online), clears credentials, and disconnects transport.
-    void logout();
+    // `after` runs on the session loop once the in-memory session is idle.
+    void logout(std::function<void()> after = {});
 
     msf::SsoRequestId sendSsoRequest(msf::SsoRequestOptions options,
                                      msf::SsoResponseCallback callback);
@@ -113,6 +114,8 @@ public:
     [[nodiscard]] std::uint64_t uin() const noexcept;
     [[nodiscard]] std::string uid() const;
     [[nodiscard]] std::optional<AccountProfile> accountProfile() const;
+    // Updates the in-memory profile. It is not written to the keystore.
+    void setAccountProfile(AccountProfile profile);
     [[nodiscard]] const platform::ClientProfile& clientProfile() const noexcept;
 
 private:

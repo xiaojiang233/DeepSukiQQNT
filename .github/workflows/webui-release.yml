@@ -1,0 +1,53 @@
+name: WebUI Release
+
+on:
+  push:
+    tags:
+      - "webui-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify version
+        if: startsWith(github.ref, 'refs/tags/webui-v')
+        working-directory: webui
+        run: test "webui-v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - name: Build frontend
+        working-directory: webui
+        run: |
+          npm ci
+          npm run build
+      - name: Test backend
+        run: |
+          python -m pip install -r webui/requirements.txt
+          python -m unittest discover -s webui -p 'test*.py'
+      - name: Package independent WebUI
+        run: |
+          python scripts/package_webui.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deepsuki-qqnt-webui
+          path: release/*
+          if-no-files-found: error
+      - name: Publish WebUI release
+        if: startsWith(github.ref, 'refs/tags/webui-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --title "DeepSuki QQNT WebUI $GITHUB_REF_NAME" \
+            --notes "独立 WebUI ZIP 已包含构建好的前端；安装和配置说明见包内 webui/README.md。下载后请核对 SHA256SUMS.txt。"

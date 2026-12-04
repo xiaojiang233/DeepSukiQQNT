@@ -160,6 +160,7 @@ public:
     // When enabled (the default), a message whose text is exactly "#suki"
     // is answered by the runtime and is not delivered to protocol adapters.
     void setSukiCommandEnabled(bool enabled);
+    [[nodiscard]] bool sukiCommandEnabled() const noexcept;
 
     [[nodiscard]] std::shared_ptr<session::BotSession> session() const noexcept;
     [[nodiscard]] ContactCache& contacts() noexcept;
@@ -237,6 +238,11 @@ public:
     void fetchStranger(
         uint64_t userUin,
         std::function<void(std::expected<protocol::BotStranger, std::string>)> callback);
+
+    // Login tickets restored from the keystore do not include the nickname.
+    // A cached nickname is returned immediately; otherwise the account profile
+    // request used for strangers fills it in and stores it for this process.
+    void loadSelfProfile(std::function<void(std::string nickname)> callback);
 
     void fetchGroupExtra(
         uint64_t groupUin,

@@ -5,6 +5,8 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <expected>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,6 +37,11 @@ struct OneBot11Config {
 
     // Messages sent by this account are not reported unless an endpoint opts in.
     bool reportSelfMessage{false};
+
+    // Optional isolated management listener. Requires a non-empty access token.
+    bool managementOnly{false};
+    std::function<std::expected<nlohmann::json, std::string>(
+        const std::string&, const nlohmann::json&)> managementHandler;
 };
 
 // Independent OneBot 11 HTTP API, Forward/Reverse WebSocket, and Webhook server

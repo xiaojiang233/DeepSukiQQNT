@@ -383,6 +383,10 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 | `qr_poll_interval_seconds` | 整数 | `2` | 扫码状态的轮询间隔（秒）。小于 1 时按 1 处理 |
 | `heartbeat_seconds` | 整数 | `270` | 与服务器保活的心跳间隔（秒）。负数按 0 处理；0 的含义我没有核对 |
 
+### 扫码登录的启动时机（`--defer-login`）
+
+默认启动后立即进入扫码登录。加上 `--defer-login` 时，没有可恢复的凭据就把会话留在空闲状态，等管理接口收到 `POST /management/login/start` 后再请求二维码。已保存的凭据仍按 `auto_login` 自动恢复。Windows 一键运行包使用这个选项，避免在签名服务还没启动时反复请求二维码。
+
 ### 设备标识（`guid`）
 
 - 同一个账号长期使用同一个设备标识，QQ 才会把它当成同一台设备。**不要每次启动都换。**
@@ -403,6 +407,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 ### 系统命令（`suki_command`）
 
 - 默认开启。群聊或私聊里发送内容恰好是 `#suki` 的消息时，框架在同一会话回复当前版本和本次在线时长。
+- 启用管理接口时，也可以在 WebUI「系统设置」中开启或关闭；修改会保存到 `qq.suki_command` 并立即生效。若启动参数包含 `--no-suki-command`，须先移除该参数才能在设置中开启。
 - 这条消息在回复前就被消费，不会进入 OneBot、Milky 或本地事件回调。前后空白会被忽略；带有图片、表情或其他非文字内容时不视为命令。
 - 设为 `false`，或启动时加上 `--no-suki-command`，命令失效，`#suki` 会和其他消息一样上报。
 - 在线时长从本次登录成功开始计算，掉线后重新登录会从头计算。
@@ -677,3 +682,27 @@ flowchart LR
 | Docker 部署步骤 | 按 `deploy/` 下的文件整理，本文未实际构建运行 |
 
 不是 OneBot 11 的所有动作都已实现；调用未实现的动作会返回 `retcode` 1404。
+
+## 12. 独立管理接口
+
+设置环境变量 `DEEPSUKI_QQNT_MANAGEMENT_TOKEN` 后启用 HTTP 管理监听器。令牌需至少 16 个不含空格的可打印 ASCII 字符；不设置时管理接口关闭。默认地址是 `127.0.0.1:6098`，可用 `DEEPSUKI_QQNT_MANAGEMENT_HOST` 和 `DEEPSUKI_QQNT_MANAGEMENT_PORT` 覆盖。管理令牌独立于 OneBot 端点令牌，请勿把管理接口暴露到不受信任的网络。
+
+所有请求使用 `Authorization: Bearer <管理令牌>`；管理监听器不接受查询参数令牌和携带浏览器 Origin 的请求。接口返回 OneBot 风格的 `status`、`retcode` 和 `data`：
+
+| 方法 | 路径 | 功能 |
+| --- | --- | --- |
+| GET | `/management/capabilities` | 管理接口版本和能力 |
+| GET | `/management/status` | QQ 登录和重连状态，以及当前生效的签名地址（已隐藏敏感参数） |
+| GET | `/management/qr` | 当前登录二维码 PNG 的 Base64，未处于扫码阶段时不可用 |
+| GET | `/management/config` | 脱敏端点配置、签名服务地址和修订号 |
+| GET | `/management/logs` | 最近的脱敏会话事件 |
+| POST | `/management/login/start` | 空闲或失败时请求开始扫码登录 |
+| POST | `/management/logout` | 退出登录并删除登录凭据；`start_login` 默认为 `true`，为 `false` 时不自动开始扫码 |
+| POST | `/management/validate` | 验证候选配置和修订号，不写文件 |
+| POST | `/management/save` | 原子保存已验证的 OneBot 端点及签名服务地址 |
+
+`status` 的 `data` 包含 `state`、`online`、`reconnecting`，以及 QQNT 当前生效的 `sign_url`、`sign_url_hidden`、`sign_url_from_cli`。地址中的查询参数、片段和 URL 凭据会被隐藏；`sign_url_from_cli` 表示启动参数 `--sign-url` 正在覆盖配置文件。WebUI 用它判断登录页是否应该请求二维码。
+
+配置请求包含 `revision`、`endpoints` 和可选的 `sign_url`、`sign_api_key`，先读取再提交。未提供的端点密钥按同名端点保留；未提供的签名 Key 也会保留，空字符串表示清除。签名服务地址中的查询参数及 URL 凭据读取时隐藏，未修改地址时保留原值；新增地址不得包含查询参数。非回环监听端点必须配置访问令牌。保存只修改 OneBot 端点和签名服务设置，其余配置（包括设备标识）保留；保存后重启生效，`--sign-url` 和非空 `DEEPSUKI_QSIGN_API_TOKEN` 等启动参数或环境变量仍可覆盖文件。
+
+独立 WebUI 的配置和部署说明见 [webui/README.md](../webui/README.md)。
