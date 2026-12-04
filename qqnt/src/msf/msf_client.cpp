@@ -1,7 +1,9 @@
 #include "deepsuki/qqnt/msf/msf_client.hpp"
 
 #include "deepsuki/qqnt/codec/wire.hpp"
+#include "deepsuki/qqnt/net/async_http.hpp"
 
+#include <nlohmann/json.hpp>
 #include <trantor/net/EventLoop.h>
 #include <trantor/net/InetAddress.h>
 #include <trantor/net/Resolver.h>
@@ -9,7 +11,12 @@
 #include <trantor/net/TcpConnection.h>
 #include <trantor/utils/MsgBuffer.h>
 
+#include <expected>
+#include <functional>
 #include <future>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace deepsuki::qqnt::msf {
 namespace {
@@ -18,6 +25,62 @@ enum class LinkState { Idle, ProxyHandshake, Ready, Closed };
 
 constexpr std::size_t kMaxFrameSize = 16 * 1024 * 1024;
 constexpr std::size_t kMaxProxyHeaderSize = 16 * 1024;
+
+// Clash TUN's fake-IP mode hands out addresses from these benchmark ranges
+// instead of the real upstream address. Connecting to them only reaches the
+// local proxy, and a SOCKS/HTTP proxy is not required to carry QQ's msf port.
+bool isFakeIp(const trantor::InetAddress& address) {
+    const std::string ip = address.toIp();
+    if (!address.isIpV6()) {
+        return ip.starts_with("198.18.") || ip.starts_with("198.19.");
+    }
+    return ip.starts_with("2001:2:") || ip.starts_with("fdfe:dcba:9876:");
+}
+
+void resolveViaDoh(
+    trantor::EventLoop* loop,
+    std::string host,
+    std::function<void(std::expected<std::vector<std::string>, std::string>)> callback) {
+    const std::string url = "https://dns.alidns.com/resolve?name=" + host + "&type=1";
+    net::asyncHttp(
+        loop, "GET", url, {{"Accept", "application/dns-json"}}, {}, 64 * 1024,
+        [callback = std::move(callback)](std::expected<net::AsyncHttpResponse, std::string> response) mutable {
+            if (!response) {
+                callback(std::unexpected("DoH request failed: " + response.error()));
+                return;
+            }
+            if (response->status != 200) {
+                callback(std::unexpected("DoH returned HTTP " + std::to_string(response->status)));
+                return;
+            }
+            auto document = nlohmann::json::parse(response->body, nullptr, false);
+            if (document.is_discarded()) {
+                callback(std::unexpected("DoH returned invalid JSON"));
+                return;
+            }
+            if (document.value("Status", -1) != 0) {
+                callback(std::unexpected("DoH returned DNS status " + std::to_string(document.value("Status", -1))));
+                return;
+            }
+            std::vector<std::string> addresses;
+            if (document.contains("Answer") && document["Answer"].is_array()) {
+                for (const auto& answer : document["Answer"]) {
+                    if (answer.value("type", 0) != 1) {
+                        continue;
+                    }
+                    const auto ip = answer.value("data", std::string{});
+                    if (!ip.empty()) {
+                        addresses.push_back(ip);
+                    }
+                }
+            }
+            if (addresses.empty()) {
+                callback(std::unexpected("DoH returned no A records"));
+                return;
+            }
+            callback(std::move(addresses));
+        });
+}
 
 } // namespace
 
@@ -227,21 +290,37 @@ void MsfClient::start(const MsfOptions& options, ReadyCallback onReady) {
             return;
         }
         impl->resolver->resolve(connectHost, trantor::Resolver::ResolverResultsCallback(
-            [weak, connect, connectPort](const std::vector<trantor::InetAddress>& addresses) {
+            [weak, connect, connectPort, connectHost](const std::vector<trantor::InetAddress>& addresses) {
                 auto active = weak.lock();
                 if (!active || active->state == LinkState::Closed) return;
                 const trantor::InetAddress* selected = nullptr;
                 for (const auto& address : addresses) {
-                    if (!address.isUnspecified() && (!selected || !address.isIpV6())) {
+                    if (address.isUnspecified() || isFakeIp(address)) continue;
+                    if (!selected || (!address.isIpV6() && selected->isIpV6())) {
                         selected = &address;
                         if (!address.isIpV6()) break;
                     }
                 }
-                if (!selected) {
-                    active->fail("msf: DNS resolution failed");
+                if (selected) {
+                    connect(trantor::InetAddress(selected->toIp(), connectPort, selected->isIpV6()));
                     return;
                 }
-                connect(trantor::InetAddress(selected->toIp(), connectPort, selected->isIpV6()));
+
+                // Everything the system resolver returned is a proxy fake-IP.
+                // Ask a DoH endpoint over HTTPS (which the proxy can carry)
+                // for the real A records and reconnect to one of them.
+                resolveViaDoh(
+                    active->loop, connectHost,
+                    [weak, connect, connectPort](std::expected<std::vector<std::string>, std::string> result) {
+                        auto current = weak.lock();
+                        if (!current || current->state == LinkState::Closed) return;
+                        if (!result || result->empty()) {
+                            const std::string detail = result ? "no addresses" : result.error();
+                            current->fail("msf: DNS returned fake-IP; DoH fallback failed: " + detail);
+                            return;
+                        }
+                        connect(trantor::InetAddress(result->front(), connectPort, false));
+                    });
             }));
     });
 }

@@ -434,6 +434,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 
 - 默认直连。需要经过代理时设置 `proxy` 为 `127.0.0.1:7890` 这样的 `主机:端口`。只支持 HTTP CONNECT 代理。
 - `msf_host` 和 `msf_port` 保持默认值即可，除非你清楚自己在做什么。
+- 如果系统 DNS 返回的是 Clash TUN 的 fake-IP（`198.18.x.x`、`2001:2::x` 等），主程序会自动通过阿里 DoH 查询真实 A 记录后重连，不需要手工改 `msf_host`。DoH 也失败时，日志会明确写出 fake-IP 回退失败，而不是只报 `msf: connect failed`。
 
 ---
 
