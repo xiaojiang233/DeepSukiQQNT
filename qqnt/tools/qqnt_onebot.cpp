@@ -692,7 +692,11 @@ int main(int argc, char** argv) {
     std::cout << "============================================================\n"
               << "  DeepSuki QQNT OneBot 11 Server\n"
               << "============================================================\n"
-              << "[init] platform=" << opt.platformName
+              << "提示：本软件是免费软件，如果你是收费获得的，那么你就被骗了\n"
+              << "开源地址：https://github.com/xiaojiang233/DeepSukiQQNT\n"
+              << "============================================================\n";
+    std::cout.flush();
+    std::cout << "[init] platform=" << opt.platformName
               << " version=" << sessionCfg.transport.profile.version
               << " device=" << opt.deviceName << "\n"
               << "[init] msf=" << opt.msfHost << ":" << opt.msfPort
