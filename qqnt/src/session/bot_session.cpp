@@ -77,6 +77,8 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
     std::unique_ptr<SensitiveAttempt> attempt;
 
     std::uint64_t generation{0};
+    // Generation of the SSO connect currently in flight; 0 means none.
+    std::uint64_t loginStartPending{0};
     msf::SsoRequestId activeLoginReqId{0};
     bool hasPollTimer{false};
     trantor::TimerId pollTimer{0};
@@ -493,6 +495,11 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
 
     void startQrLogin() {
         const auto st = flow.state();
+        if (loginStartPending != 0 && loginStartPending == generation) {
+            // A second click or tab must not abort the SSO connect already in
+            // flight; the first attempt will report its own result.
+            return;
+        }
         if (st == QrLoginState::WaitingForScan || st == QrLoginState::WaitingForConfirmation ||
             st == QrLoginState::Confirmed || st == QrLoginState::Authenticated ||
             st == QrLoginState::Online) {
@@ -514,6 +521,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         activeChannelRequestIds.clear();
         channelSupported = true;
         const std::uint64_t gen = ++generation;
+        loginStartPending = gen;
         ensureTransport();
         transport->clearCredentials();
 
@@ -521,6 +529,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         transport->connect([weak, gen](std::string err) {
             auto self = weak.lock();
             if (!self || gen != self->generation) return;
+            self->loginStartPending = 0;
             if (!err.empty()) {
                 self->failLogin(-1, "msf connect failed: " + err, false);
                 return;

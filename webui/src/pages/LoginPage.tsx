@@ -143,6 +143,9 @@ export function LoginPage({ onOpenQSign }: { onOpenQSign: () => void }) {
       management.reload();
       setFeedback({ tone: "ok", text: "已请求开始扫码登录，二维码生成后显示在这里。" });
       toast({ tone: "ok", title: "已请求开始登录" });
+      // Keep the button disabled briefly so a double click cannot start a
+      // second SSO connect while the first one is still in flight.
+      await new Promise((resolve) => window.setTimeout(resolve, 1500));
     } catch (caught) {
       const message = describeError(caught);
       setFeedback({ tone: "danger", text: `无法开始登录：${message}` });
@@ -256,7 +259,7 @@ export function LoginPage({ onOpenQSign }: { onOpenQSign: () => void }) {
             {canStart && (
               <button type="button" className="btn btn-primary btn-sm" onClick={() => void startLogin()} disabled={starting || signPending || signBlocked}>
                 {starting && <span className="spinner" aria-hidden="true" />}
-                开始登录
+                {starting ? "正在连接" : "开始登录"}
               </button>
             )}
           </div>
