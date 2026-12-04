@@ -211,20 +211,20 @@ qqnt_onebot --config config.json
 | Linux x64 | `qqnt_onebot-linux-x64.tar.gz` |
 | Linux ARM64 | `qqnt_onebot-linux-arm64.tar.gz` |
 
-标签是 `v` 加上 `qqnt/include/deepsuki/qqnt/version.hpp` 里的 `kFrameworkVersion`。当前源码版本是 `0.2.0`，对应标签 `v0.2.0`。标签和源码版本不一致时，工作流会失败。
+标签是 `v` 加上 `qqnt/include/deepsuki/qqnt/version.hpp` 里的 `kFrameworkVersion`。当前源码版本是 `0.2.1`，对应标签 `v0.2.1`。标签和源码版本不一致时，工作流会失败。
 
 文件地址的形式是：
 
 ```text
-https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.2.0/qqnt_onebot-linux-x64.tar.gz
-https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.2.0/SHA256SUMS.txt
+https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.2.1/qqnt_onebot-linux-x64.tar.gz
+https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.2.1/SHA256SUMS.txt
 ```
 
 同一个 Release 里的 `SHA256SUMS.txt` 给出每个压缩包的 SHA-256。在 Linux 上可以在下载目录执行 `sha256sum -c SHA256SUMS.txt`。在 Windows 上可以用 `Get-FileHash` 对照文件里的对应一行。通过 GitHub 镜像下载时，镜像只作为这条地址前面的前缀；下载后仍然用这份校验值核对，不一致就不要运行。
 
 每个 `qqnt_onebot-*` 压缩包里有一个目录，目录中是该平台的 `qqnt_onebot` 和 `LICENSE`。OpenSSL、zlib、c-ares 和 Trantor 静态链接进主程序。Windows 包另外带上它依赖的 Visual C++ 运行库 DLL。Linux 包在 Ubuntu 24.04 上构建，运行它需要 glibc 2.39 或更高版本。
 
-`DeepSukiQQNT-Windows-x64.zip` 是给不想装 Python、也不想分别启动服务的人准备的：包内自带 Python、WebUI、QQNT 和启动脚本，解压后双击 `启动.bat` 即可。QQNT 和 WebUI 共用一个命令窗口，输出都在这个窗口里；关闭窗口或按 Ctrl+C 会结束由它启动的进程，不会留下后台 QQNT。首次启动会在包内 `data/` 生成独立配置、管理员密码和 OneBot 令牌，不会改动已有的 QQNT 安装。签名服务不在包内，首次在 WebUI 的「签名服务」页面点击「一键下载并启动」即可；登录页在确认签名服务不可用时会暂不请求二维码，并给出跳转入口。
+`DeepSukiQQNT-Windows-x64.zip` 是给不想装 Python、也不想分别启动服务的人准备的：包内自带 Python、WebUI、QQNT 和启动脚本，解压后双击 `启动.bat` 即可。QQNT 和 WebUI 共用一个命令窗口，输出都在这个窗口里；关闭窗口或按 Ctrl+C 会结束由它启动的进程，不会留下后台 QQNT。首次启动会在包内 `data/` 生成独立配置、管理员密码和 OneBot 令牌，不会改动已有的 QQNT 安装。签名服务不在包内，首次在 WebUI 的「签名服务」页面点击「一键下载并启动」即可；之后每次启动 WebUI 都会自动启动已安装的签名服务，不会重复下载。登录页在确认签名服务不可用时会暂不请求二维码，并给出跳转入口。
 
 这些包都不包含签名服务。`qsign` 仍然只在 Linux x86-64 上从源码运行，首次启动时另行下载并校验运行时库。Docker 镜像也仍然在构建时编译源码，不下载这里的压缩包。
 

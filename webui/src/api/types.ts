@@ -98,7 +98,7 @@ export type QsignPayload = { revision: string; settings: QsignSettings };
 export type QsignStatus = { api_version?: string; ok?: boolean; worker_count: number; runtime_ready: boolean };
 
 export type QsignCapabilities = { api_version?: string; capabilities?: string[] };
-export type QsignInstall = { supported: boolean; reason: string; state: "idle" | "downloading" | "installing" | "starting" | "ready" | "failed"; message: string; version: string; phase?: string; downloaded_bytes?: number; total_bytes?: number | null; source?: string };
+export type QsignInstall = { supported: boolean; reason: string; state: "idle" | "downloading" | "installing" | "starting" | "ready" | "failed"; message: string; version: string; phase?: string; downloaded_bytes?: number; total_bytes?: number | null; source?: string; installed?: boolean };
 
 export type Album = { id: string; name: string; desc?: string; total?: number };
 

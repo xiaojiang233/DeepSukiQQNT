@@ -112,5 +112,86 @@ class InstallationTests(unittest.IsolatedAsyncioTestCase):
             await server.close()
 
 
+    async def test_installed_signer_starts_without_downloading_again(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp)
+            executable = data / "qsign-app" / qsign_install.VERSION / "DeepSuki-QSign.exe"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"fixture")
+            runtime = data / qsign_install.RUNTIME_WRAPPER
+            runtime.parent.mkdir(parents=True)
+            runtime.write_bytes(b"existing fixture")
+            installer = qsign_install.Installer(data, "http://127.0.0.1:18080", "")
+            process = mock.Mock()
+            process.poll.return_value = None
+            with mock.patch.object(qsign_install, "capability", return_value={"supported": True, "reason": ""}), \
+                 mock.patch.object(installer, "_health", new_callable=mock.AsyncMock, side_effect=[False, True]), \
+                 mock.patch.object(qsign_install, "download", new_callable=mock.AsyncMock) as download, \
+                 mock.patch.object(qsign_install.subprocess, "Popen", return_value=process) as spawn, \
+                 mock.patch.object(qsign_install.subprocess, "DETACHED_PROCESS", 8, create=True), \
+                 mock.patch.object(qsign_install.subprocess, "CREATE_NEW_PROCESS_GROUP", 512, create=True), \
+                 mock.patch.object(qsign_install.subprocess, "CREATE_NO_WINDOW", 134217728, create=True):
+                await installer.ensure_running()
+                await installer.task
+            self.assertEqual(installer.state, "ready")
+            download.assert_not_awaited()
+            self.assertEqual(spawn.call_args.args[0], [str(executable)])
+            self.assertTrue(installer.installed())
+
+    async def test_auto_start_does_nothing_without_an_installation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            installer = qsign_install.Installer(Path(temp), "http://127.0.0.1:18080", "")
+            with mock.patch.object(qsign_install, "capability", return_value={"supported": True, "reason": ""}), \
+                 mock.patch.object(qsign_install.subprocess, "Popen") as spawn:
+                await installer.ensure_running()
+                self.assertIsNone(installer.task)
+                self.assertEqual(installer.state, "idle")
+                spawn.assert_not_called()
+
+    async def test_auto_start_does_not_redownload_the_qq_runtime(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp)
+            executable = data / "qsign-app" / qsign_install.VERSION / "DeepSuki-QSign.exe"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"fixture")
+            installer = qsign_install.Installer(data, "http://127.0.0.1:18080", "")
+            with mock.patch.object(qsign_install, "capability", return_value={"supported": True, "reason": ""}), \
+                 mock.patch.object(installer, "_health", new_callable=mock.AsyncMock, return_value=False), \
+                 mock.patch.object(qsign_install, "download", new_callable=mock.AsyncMock) as download, \
+                 mock.patch.object(qsign_install.subprocess, "Popen") as spawn:
+                await installer.ensure_running()
+                self.assertIsNone(installer.task)
+                self.assertEqual(installer.state, "idle")
+                download.assert_not_awaited()
+                spawn.assert_not_called()
+
+    async def test_installed_signer_with_cached_runtime_starts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp)
+            executable = data / "qsign-app" / qsign_install.VERSION / "DeepSuki-QSign.exe"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"fixture")
+            cached = data / "qsign-runtime" / "installer" / "qq-setup.exe"
+            cached.parent.mkdir(parents=True)
+            cached.write_bytes(b"installer")
+            installer = qsign_install.Installer(data, "http://127.0.0.1:18080", "")
+            process = mock.Mock()
+            process.poll.return_value = None
+            with mock.patch.object(qsign_install, "capability", return_value={"supported": True, "reason": ""}), \
+                 mock.patch.object(installer, "_health", new_callable=mock.AsyncMock, side_effect=[False, True]), \
+                 mock.patch.object(qsign_install, "QQ_INSTALLER_SIZE", len(b"installer")), \
+                 mock.patch.object(qsign_install, "QQ_INSTALLER_SHA256", hashlib.sha256(b"installer").hexdigest()), \
+                 mock.patch.object(qsign_install, "download", new_callable=mock.AsyncMock) as download, \
+                 mock.patch.object(qsign_install.subprocess, "Popen", return_value=process) as spawn, \
+                 mock.patch.object(qsign_install.subprocess, "DETACHED_PROCESS", 8, create=True), \
+                 mock.patch.object(qsign_install.subprocess, "CREATE_NEW_PROCESS_GROUP", 512, create=True), \
+                 mock.patch.object(qsign_install.subprocess, "CREATE_NO_WINDOW", 134217728, create=True):
+                await installer.ensure_running()
+                await installer.task
+            self.assertEqual(installer.state, "ready")
+            download.assert_not_awaited()
+            self.assertEqual(spawn.call_args.args[0][1:], ["--installer", str(cached)])
+
+
 if __name__ == "__main__":
     unittest.main()

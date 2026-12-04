@@ -31,6 +31,8 @@ QQ_INSTALLER_SHA256 = "5cd7c13e36b391f88b2ad272fa870d74f476135b64244844ec0ad7ac7
 MAX_DOWNLOAD = 32 * 1024 * 1024
 MAX_UNPACKED = 128 * 1024 * 1024
 QQ_INSTALLER_SIZE = 334442672
+RUNTIME_WRAPPER = (Path("qsign-runtime") / "runtime" / "9.9.37-54395"
+                   / "resources" / "app" / "wrapper.node")
 
 
 def capability(url: str) -> dict:
@@ -113,19 +115,51 @@ class Installer:
         self.source = ""
         self.task = None
 
+    def executable(self) -> Path:
+        return self.data / "qsign-app" / VERSION / "DeepSuki-QSign.exe"
+
+    def runtime_wrapper(self) -> Path:
+        return self.data / RUNTIME_WRAPPER
+
+    def cached_installer(self) -> Path:
+        return self.data / "qsign-runtime" / "installer" / "qq-setup.exe"
+
+    def installed(self) -> bool:
+        return self.executable().is_file()
+
     def snapshot(self) -> dict:
         return {**capability(self.url), "state": self.state, "message": self.message, "version": VERSION,
                 "phase": self.phase, "downloaded_bytes": self.downloaded, "total_bytes": self.total,
-                "source": self.source}
+                "source": self.source, "installed": self.installed()}
+
+    async def ensure_running(self) -> None:
+        """Start an already installed signer; never downloads the release by itself."""
+        if not capability(self.url)["supported"] or not self.installed():
+            return
+        if self.task and not self.task.done():
+            return
+        if self.state in ("downloading", "installing", "starting"):
+            return
+        if not self.runtime_wrapper().is_file() and not self.cached_installer().is_file():
+            self.state = "idle"
+            self.message = "签名服务已安装，但缺少官方 QQ 运行时；请在签名服务页面点击一键部署。"
+            return
+        self.state, self.message = "starting", "正在启动已安装的签名服务。"
+        self.phase, self.downloaded, self.total, self.source = "runtime_start", 0, None, ""
+        self.task = asyncio.create_task(self._run(start_only=True))
 
     async def begin(self) -> None:
         if not capability(self.url)["supported"]:
             raise ValueError("当前环境不支持自动安装")
         if self.task and not self.task.done():
             raise ValueError("安装正在进行")
-        self.state, self.message = "downloading", "正在下载并校验 DeepSuki-QSign。"
-        self.phase, self.downloaded, self.total = "qsign_download", 0, None
-        self.source = ""
+        if self.installed():
+            self.state, self.message = "starting", "正在启动已安装的签名服务。"
+            self.phase, self.downloaded, self.total, self.source = "runtime_start", 0, None, ""
+        else:
+            self.state, self.message = "downloading", "正在下载并校验 DeepSuki-QSign。"
+            self.phase, self.downloaded, self.total = "qsign_download", 0, None
+            self.source = ""
         self.task = asyncio.create_task(self._run())
 
     async def _health(self) -> bool:
@@ -139,28 +173,33 @@ class Installer:
         except Exception:
             return False
 
-    async def _run(self) -> None:
+    async def _run(self, start_only: bool = False) -> None:
         try:
             if await self._health():
                 self.state, self.message = "ready", "签名服务已经运行。"
+                self.phase, self.downloaded, self.total = "", 0, None
                 return
-            self.data.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(prefix="qsign-download-", dir=self.data) as temp:
-                archive = Path(temp) / "release.zip"
-                self.message = "正在测速 GitHub 官方与镜像线路。"
-                await download(RELEASE_MIRRORS, archive, RELEASE_SIZE, RELEASE_SHA256,
-                               lambda done, total, source, phase: self._progress("qsign_download", done, total, source, phase))
-                self.state, self.message = "installing", "下载已校验，正在安装。"
-                self.phase, self.downloaded, self.total = "qsign_extract", 0, None
-                executable = await asyncio.to_thread(_extract_verified, archive, self.data / "qsign-app")
+            executable = self.executable()
+            if not executable.is_file():
+                if start_only:
+                    self.state, self.message = "idle", ""
+                    return
+                self.data.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(prefix="qsign-download-", dir=self.data) as temp:
+                    archive = Path(temp) / "release.zip"
+                    self.message = "正在测速 GitHub 官方与镜像线路。"
+                    await download(RELEASE_MIRRORS, archive, RELEASE_SIZE, RELEASE_SHA256,
+                                   lambda done, total, source, phase: self._progress("qsign_download", done, total, source, phase))
+                    self.state, self.message = "installing", "下载已校验，正在安装。"
+                    self.phase, self.downloaded, self.total = "qsign_extract", 0, None
+                    executable = await asyncio.to_thread(_extract_verified, archive, self.data / "qsign-app")
             installer = None
-            runtime = self.data / "qsign-runtime" / "runtime" / "9.9.37-54395" / "resources" / "app" / "wrapper.node"
+            runtime = self.runtime_wrapper()
             if not runtime.is_file():
                 self.state, self.message = "starting", "正在准备官方 QQ 运行时。"
                 self.phase, self.downloaded, self.total = "runtime_download", 0, None
-                cache = self.data / "qsign-runtime" / "installer"
-                cache.mkdir(parents=True, exist_ok=True)
-                installer = cache / "qq-setup.exe"
+                installer = self.cached_installer()
+                installer.parent.mkdir(parents=True, exist_ok=True)
                 if installer.exists():
                     def hash_cached():
                         h = hashlib.sha256()
@@ -170,8 +209,13 @@ class Installer:
                         return h.hexdigest()
                     if installer.stat().st_size != QQ_INSTALLER_SIZE or await asyncio.to_thread(hash_cached) != QQ_INSTALLER_SHA256:
                         raise ValueError("cached QQ installer failed verification")
+                elif start_only:
+                    self.state = "idle"
+                    self.message = "签名服务已安装，但缺少官方 QQ 运行时；请在签名服务页面点击一键部署。"
+                    self.phase, self.downloaded, self.total = "", 0, None
+                    return
                 else:
-                    with tempfile.TemporaryDirectory(prefix="qq-download-", dir=cache) as temp:
+                    with tempfile.TemporaryDirectory(prefix="qq-download-", dir=installer.parent) as temp:
                         pending = Path(temp) / "download.exe"
                         await download([("腾讯官方", QQ_INSTALLER_URL)], pending, QQ_INSTALLER_SIZE, QQ_INSTALLER_SHA256,
                                        lambda done, total, source, phase: self._progress("runtime_download", done, total, source, phase))
@@ -208,7 +252,8 @@ class Installer:
                 proc = subprocess.Popen(command, cwd=str(executable.parent), env=env,
                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW)
-            self.state, self.message = "starting", "正在准备官方 QQ 运行时，首次启动可能需要几分钟。"
+            self.state, self.message = "starting", (
+                "正在准备官方 QQ 运行时，首次启动可能需要几分钟。" if installer else "正在启动签名服务。")
             self.phase, self.downloaded, self.total = "runtime_start", 0, None
             self.source = ""
             for _ in range(450):

@@ -1403,6 +1403,7 @@ async def start(app):
     row = app["db"].execute("SELECT value FROM metadata WHERE key='account'").fetchone()
     app["account"] = row[0] if row else ""
     app["http"] = ClientSession(timeout=ClientTimeout(total=12))
+    await app["qsign_installer"].ensure_running()
     app["media_queue"] = asyncio.Queue(maxsize=128)
     app["media_worker"] = asyncio.create_task(media_worker(app))
     app["worker"] = asyncio.create_task(events_worker(app))
