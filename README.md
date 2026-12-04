@@ -11,6 +11,7 @@ DeepSuki QQNT 是一个开源的 QQ 机器人框架。它独立运行，用扫�
 本框架与腾讯无关联，不是 QQ 的官方产品，也没有获得腾讯的授权。使用前请先阅读下方[免责声明](#免责声明)。
 
 社区讨论：[Discord](https://discord.gg/bUs8cE58R)
+[Linux DO](https://linux.do)
 
 本仓库包含：
 
