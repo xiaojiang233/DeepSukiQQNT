@@ -31,6 +31,7 @@ QQ_INSTALLER_SHA256 = "5cd7c13e36b391f88b2ad272fa870d74f476135b64244844ec0ad7ac7
 MAX_DOWNLOAD = 32 * 1024 * 1024
 MAX_UNPACKED = 128 * 1024 * 1024
 QQ_INSTALLER_SIZE = 334442672
+STARTUP_ATTEMPTS = 450
 RUNTIME_WRAPPER = (Path("qsign-runtime") / "runtime" / "9.9.37-54395"
                    / "resources" / "app" / "wrapper.node")
 
@@ -100,8 +101,9 @@ def _extract_verified(archive: Path, root: Path) -> Path:
 
 
 class Installer:
-    def __init__(self, data: Path, url: str, management_token: str):
+    def __init__(self, data: Path, url: str, management_token: str, event_callback=None):
         self.data, self.url, self.management_token = data, url, management_token
+        self.event_callback = event_callback
         self.token_file = data / "qsign-management.token"
         if not self.management_token and self.token_file.is_file():
             try:
@@ -114,6 +116,10 @@ class Installer:
         self.phase, self.downloaded, self.total = "", 0, None
         self.source = ""
         self.task = None
+
+    def _event(self, level: str, message: str) -> None:
+        if self.event_callback:
+            self.event_callback(level, message)
 
     def executable(self) -> Path:
         return self.data / "qsign-app" / VERSION / "DeepSuki-QSign.exe"
@@ -146,6 +152,7 @@ class Installer:
             return
         self.state, self.message = "starting", "正在启动已安装的签名服务。"
         self.phase, self.downloaded, self.total, self.source = "runtime_start", 0, None, ""
+        self._event("info", "正在自动启动已安装的签名服务")
         self.task = asyncio.create_task(self._run(start_only=True))
 
     async def begin(self) -> None:
@@ -160,6 +167,7 @@ class Installer:
             self.state, self.message = "downloading", "正在下载并校验 DeepSuki-QSign。"
             self.phase, self.downloaded, self.total = "qsign_download", 0, None
             self.source = ""
+        self._event("info", "开始部署或启动签名服务")
         self.task = asyncio.create_task(self._run())
 
     async def _health(self) -> bool:
@@ -174,8 +182,11 @@ class Installer:
             return False
 
     async def _run(self, start_only: bool = False) -> None:
+        proc = None
+        ready = False
         try:
             if await self._health():
+                self._event("info", "签名服务健康检查通过")
                 self.state, self.message = "ready", "签名服务已经运行。"
                 self.phase, self.downloaded, self.total = "", 0, None
                 return
@@ -256,10 +267,12 @@ class Installer:
                 "正在准备官方 QQ 运行时，首次启动可能需要几分钟。" if installer else "正在启动签名服务。")
             self.phase, self.downloaded, self.total = "runtime_start", 0, None
             self.source = ""
-            for _ in range(450):
+            for _ in range(STARTUP_ATTEMPTS):
                 if proc.poll() is not None:
                     raise RuntimeError("QSign exited before ready")
                 if await self._health():
+                    ready = True
+                    self._event("info", "签名服务已启动，健康检查通过")
                     self.state, self.message = "ready", "签名服务已启动。请检查 QQNT 的签名地址。"
                     self.phase, self.downloaded, self.total = "", 0, None
                     return
@@ -281,9 +294,28 @@ class Installer:
                     pass
                 await asyncio.sleep(2)
             raise TimeoutError("QSign startup timed out")
-        except Exception:
-            self.state, self.message = "failed", "自动安装失败，请检查网络和本机部署日志，或使用手动部署。"
+        except Exception as error:
+            if isinstance(error, TimeoutError):
+                detail = "签名服务启动超时。"
+            elif proc is not None and proc.poll() is not None:
+                detail = f"签名服务提前退出（退出码 {proc.returncode}）。"
+            else:
+                detail = "下载、校验或启动失败。"
+            self._event("error", "签名服务部署或启动失败：" + detail)
+            self.state, self.message = "failed", detail + "请检查网络及 WebUI 数据目录中的 qsign-install.log，或使用手动部署。"
             self.phase, self.downloaded, self.total, self.source = "", 0, None, ""
+        finally:
+            # Only clean up a process this installer started and that never became ready.
+            if proc is not None and not ready and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    try:
+                        await asyncio.to_thread(proc.wait, timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        await asyncio.to_thread(proc.wait)
+                except OSError:
+                    pass
 
     def _progress(self, stage, done, total, source, phase):
         self.phase, self.downloaded, self.total, self.source = stage, done, total, source

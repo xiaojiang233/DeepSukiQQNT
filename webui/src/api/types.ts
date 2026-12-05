@@ -127,7 +127,7 @@ export type ZonePost = {
 
 export type ZoneFeed = { items: ZonePost[]; next_pos: number; has_more: boolean };
 
-export type LogEntry = { time: number; level: string; source: string; message: string };
+export type LogEntry = { time: number; time_ms?: number; sequence?: number; category?: string; level: string; source: string; message: string };
 
 export type ConsoleSettings = {
   onebot_token_set: boolean;

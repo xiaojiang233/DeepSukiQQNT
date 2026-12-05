@@ -678,6 +678,13 @@ BotClient::BotClient(
             }
         }
     };
+    sessionCallbacks.onDiagnostic = [weakImpl](std::string level, std::string message) {
+        if (auto impl = weakImpl.lock()) {
+            for (const auto& cb : impl->snapshotListeners()) {
+                if (cb.onDiagnostic) cb.onDiagnostic(level, message);
+            }
+        }
+    };
     sessionCallbacks.onPushPacket = [weakImpl](codec::SsoResponse packet) {
         if (auto impl = weakImpl.lock()) {
             impl->handlePushPacket(std::move(packet));

@@ -222,6 +222,11 @@ class WorkerHandle:
             if (not force and self.initialized and self.proc is not None and self.proc.poll() is None
                     and self.cur_uin == uin and self.cur_qimei == qimei):
                 return self._rpc_locked(f"POLL {max(0, min(200, int(wait_ms)))}")
+            # The native security engine may not re-establish its authenticated
+            # channel when an existing process changes identity. Start a fresh
+            # worker while keeping this device's persistent security data.
+            if self.initialized and (self.cur_uin != uin or self.cur_qimei != qimei):
+                self.close_locked(remove_dir=False)
             for attempt in range(2):
                 try:
                     res = self._rpc_locked(
@@ -243,6 +248,8 @@ class WorkerHandle:
             self.last_used = time.monotonic()
             q_arg = qimei if qimei else "-"
             src_arg = src_hex if src_hex else "-"
+            if self.initialized and (self.cur_uin != uin or self.cur_qimei != qimei):
+                self.close_locked(remove_dir=False)
             for attempt in range(2):
                 try:
                     if (not self.initialized or self.proc is None or self.proc.poll() is not None
@@ -320,7 +327,7 @@ class WorkerHandle:
         if remove_dir:
             shutil.rmtree(self.data_dir, ignore_errors=True)
 
-    def close(self, remove_dir: bool = True):
+    def close(self, remove_dir: bool = False):
         with self.lock:
             self.close_locked(remove_dir=remove_dir)
 
@@ -353,7 +360,9 @@ class WorkerPool:
         with self._lock:
             w = self._workers.pop(machine_id, None)
         if w is not None:
-            w.close(remove_dir=True)
+            # A channel close ends the process, not the device's persistent
+            # security state. Kicks and ordinary logouts can both close it.
+            w.close(remove_dir=False)
 
     def close_all(self):
         with self._lock:

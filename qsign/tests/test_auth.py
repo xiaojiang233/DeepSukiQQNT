@@ -2,6 +2,7 @@ import importlib.util
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 import unittest
 import json
 import tempfile
@@ -41,6 +42,74 @@ class AuthenticationTests(unittest.TestCase):
             self.assertTrue(module.Handler._management_authorized(SimpleNamespace(headers={"Authorization": "Bearer fixture-admin-key"})))
         finally:
             module.MANAGEMENT_TOKEN = previous
+
+
+class SecurityStateTests(unittest.TestCase):
+    def test_channel_close_preserves_device_security_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previous = module.BASE_DATA_DIR
+            module.BASE_DATA_DIR = tmp
+            try:
+                pool = module.WorkerPool()
+                machine = "0" * 31 + "1"
+                worker = pool.get(machine)
+                directory = Path(worker.data_dir)
+                directory.mkdir()
+                state = directory / "security_data"
+                state.write_bytes(b"synthetic security state")
+                pool.close_worker(machine)
+                self.assertIsNone(pool.get(machine, create=False))
+                self.assertEqual(state.read_bytes(), b"synthetic security state")
+                replacement = pool.get(machine)
+                self.assertEqual(Path(replacement.data_dir), directory)
+                self.assertEqual(state.read_bytes(), b"synthetic security state")
+                pool.close_all()
+            finally:
+                module.BASE_DATA_DIR = previous
+
+
+class WorkerIdentityTests(unittest.TestCase):
+    def test_identity_transition_restarts_worker_without_erasing_state(self):
+        worker = module.WorkerHandle("0" * 32)
+        worker.initialized = True
+        worker.cur_uin = "0"
+        worker.cur_qimei = ""
+        worker.proc = mock.Mock()
+        worker.proc.poll.return_value = None
+        with mock.patch.object(worker, "close_locked") as close, \
+             mock.patch.object(worker, "_rpc_locked", return_value={"ok": True, "requests": [{"id": 1}]}) as rpc:
+            result = worker.ensure_init("10001", "")
+        close.assert_called_once_with(remove_dir=False)
+        self.assertTrue(rpc.call_args.args[0].startswith("INIT 10001 "))
+        self.assertEqual(result["requests"], [{"id": 1}])
+
+    def test_same_identity_polls_without_restarting(self):
+        worker = module.WorkerHandle("0" * 32)
+        worker.initialized = True
+        worker.cur_uin = "10001"
+        worker.cur_qimei = ""
+        worker.proc = mock.Mock()
+        worker.proc.poll.return_value = None
+        with mock.patch.object(worker, "close_locked") as close, \
+             mock.patch.object(worker, "_rpc_locked", return_value={"ok": True, "requests": []}) as rpc:
+            worker.ensure_init("10001", "")
+        close.assert_not_called()
+        self.assertTrue(rpc.call_args.args[0].startswith("POLL "))
+
+    def test_sign_identity_transition_restarts_worker(self):
+        worker = module.WorkerHandle("0" * 32)
+        worker.initialized = True
+        worker.cur_uin = "0"
+        worker.cur_qimei = ""
+        worker.proc = mock.Mock()
+        worker.proc.poll.return_value = None
+        with mock.patch.object(worker, "close_locked") as close, \
+             mock.patch.object(worker, "_rpc_locked", side_effect=[{"ok": True, "requests": [{"id": 1}]},
+                                                                    {"ok": True, "requests": []}]) as rpc:
+            result = worker.sign("test.command", 1, "00", "10001", "")
+        close.assert_called_once_with(remove_dir=False)
+        self.assertTrue(rpc.call_args_list[0].args[0].startswith("INIT 10001 "))
+        self.assertEqual(result["channel_requests"], [{"id": 1}])
 
 
 class ManagementConfigTests(unittest.TestCase):

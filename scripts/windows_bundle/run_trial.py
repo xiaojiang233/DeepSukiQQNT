@@ -67,8 +67,8 @@ def prepare():
             config = json.loads(temp.read_text(encoding="utf-8"))
             config["qq"]["platform"] = "windows-latest"
             config["qq"]["sign_url"] = "http://127.0.0.1:18080/sign"
-            config["qq"]["keystore"] = str(DATA / "keystore.json")
-            config["qr"]["file"] = str(DATA / "qrcode.png")
+            config["qq"]["keystore"] = "data/keystore.json"
+            config["qr"]["file"] = "data/qrcode.png"
             config["onebot"]["endpoints"] = [{"name": "local", "type": "http_ws", "enabled": True,
                 "host": "127.0.0.1", "port": 5700, "access_token": credentials["onebot_token"],
                 "post_format": "array", "heartbeat_ms": 30000, "report_self_message": False}]
@@ -119,7 +119,11 @@ def main():
         webbrowser.open("http://127.0.0.1:6099")
         while all(process.poll() is None for process in processes):
             time.sleep(1)
-        print("A service exited; see the output above.", flush=True)
+        for name, process in zip(("QQNT", "WebUI"), processes):
+            code = process.poll()
+            if code is not None:
+                print(f"{name} exited with code {code} (0x{code & 0xffffffff:08X}); see its output above.", flush=True)
+        raise RuntimeError("A service exited; the other service has been stopped.")
     except KeyboardInterrupt:
         print("Stopping QQNT and WebUI...", flush=True)
     finally:

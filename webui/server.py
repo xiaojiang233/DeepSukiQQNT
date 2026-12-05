@@ -667,6 +667,9 @@ async def status(request):
                       account=None, version=None)
         try:
             result["account"] = await action(request.app, "get_login_info")
+        except web.HTTPException:
+            pass
+        try:
             result["version"] = await action(request.app, "get_version_info")
         except web.HTTPException:
             pass
@@ -691,23 +694,34 @@ async def status(request):
     return web.json_response(result)
 
 
-def record_log(app, level, source, message):
-    app["logs"].append({"time": int(time.time()), "level": level, "source": source, "message": message})
+def record_log(app, level, source, message, category="service"):
+    timestamp_ms = time.time_ns() // 1_000_000
+    app["logs"].append({"time": timestamp_ms // 1000, "time_ms": timestamp_ms, "level": level,
+                        "source": source, "category": category, "message": message})
 
 
 async def logs(request):
     items = list(request.app["logs"])
     qqnt_available = False
+    qqnt_dropped = None
     if MANAGEMENT_URL and MANAGEMENT_TOKEN:
         try:
             result = await management_action(request.app, "logs")
             if isinstance(result, dict) and isinstance(result.get("items"), list):
                 items.extend(result["items"])
                 qqnt_available = True
+                if isinstance(result.get("dropped"), int) and result["dropped"] >= 0:
+                    qqnt_dropped = result["dropped"]
         except web.HTTPException:
             pass
-    items.sort(key=lambda item: item.get("time", 0), reverse=True)
-    return web.json_response({"items": items[:400], "qqnt_available": qqnt_available})
+    def event_time(item):
+        value = item.get("time_ms")
+        if isinstance(value, (int, float)):
+            return value
+        value = item.get("time", 0)
+        return value * 1000 if isinstance(value, (int, float)) else 0
+    ordered = sorted(enumerate(items), key=lambda pair: (event_time(pair[1]), pair[0]), reverse=True)
+    return web.json_response({"items": [item for _, item in ordered[:1200]], "qqnt_available": qqnt_available, "qqnt_dropped": qqnt_dropped})
 
 
 async def conversations(request):
@@ -1434,7 +1448,8 @@ def create_app():
     app["avatars"] = {}
     app["avatar_lock"] = asyncio.Semaphore(4)
     app["logs"] = deque(maxlen=200)
-    app["qsign_installer"] = Installer(DATA, QSIGN_URL, QSIGN_MANAGEMENT_TOKEN)
+    app["qsign_installer"] = Installer(DATA, QSIGN_URL, QSIGN_MANAGEMENT_TOKEN,
+                                        lambda level, message: record_log(app, level, "qsign", message, "signing"))
     app.router.add_get("/api/session", session_info)
     app.router.add_post("/api/login", login)
     app.router.add_post("/api/logout", logout)

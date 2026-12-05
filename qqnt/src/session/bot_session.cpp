@@ -93,6 +93,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
     bool hasChannelPollTimer{false};
     trantor::TimerId channelPollTimer{0};
     bool channelPollPending{false};
+    bool channelPollFailed{false};
     std::unordered_set<std::uint64_t> activeChannelRequestIds;
     bool reconnecting{false};
     std::atomic<bool> reconnectingAtomic{false};
@@ -130,6 +131,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
             hasChannelPollTimer = false;
         }
         channelPollPending = false;
+        channelPollFailed = false;
     }
 
     void stopSsoHeartbeat() {
@@ -257,6 +259,10 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         });
     }
 
+    void diagnostic(std::string level, std::string message) {
+        if (callbacks.onDiagnostic) callbacks.onDiagnostic(std::move(level), std::move(message));
+    }
+
     void relayChannelRequests(std::uint64_t gen, std::vector<sign::SecurityChannelRequest> requests) {
         if (gen != generation || !transport || !channelSupported ||
             config.transport.signUrl.empty()) {
@@ -305,6 +311,12 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                         return;
                     }
                     const bool ok = resp.has_value() && resp->retcode == 0;
+                    const bool securityEstablish = cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Establish";
+                    const bool securityReport = cmd == "trpc.o3.report.Report.SsoReport";
+                    if (securityEstablish || securityReport) {
+                        const std::string name = securityEstablish ? "安全通道密钥建立" : "安全通道上报";
+                        self->diagnostic(ok ? "info" : "warn", name + (ok ? "请求已响应" : "请求失败"));
+                    }
                     std::string label = cmd;
                     if (!ok) {
                         label = resp ? ("sso_ret_" + std::to_string(resp->retcode))
@@ -320,7 +332,10 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                             if (!inner || gen != inner->generation) {
                                 return;
                             }
-                            if (next && !next->supported) {
+                            if (!next) {
+                                inner->diagnostic("warn", "安全通道响应回传失败");
+                            } else if (!next->supported) {
+                                inner->diagnostic("warn", "签名服务不支持安全通道响应回传");
                                 inner->channelSupported = false;
                                 inner->stopChannelPoll();
                                 return;
@@ -348,11 +363,15 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                 if (!self || gen != self->generation) {
                     return;
                 }
-                if (batch && !batch->supported) {
+                if (!batch) {
+                    self->diagnostic("warn", "安全通道初始化失败，登录流程继续");
+                } else if (!batch->supported) {
+                    self->diagnostic("warn", "签名服务未提供安全通道接口");
                     self->channelSupported = false;
                     self->stopChannelPoll();
-                } else if (batch && !batch->requests.empty()) {
-                    self->relayChannelRequests(gen, std::move(batch->requests));
+                } else {
+                    self->diagnostic("info", "安全通道初始化完成，待处理请求数：" + std::to_string(batch->requests.size()));
+                    if (!batch->requests.empty()) self->relayChannelRequests(gen, std::move(batch->requests));
                 }
                 onDone();
             });
@@ -382,7 +401,15 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                         return;
                     }
                     inner->channelPollPending = false;
-                    if (batch && !batch->supported) {
+                    if (!batch) {
+                        if (!inner->channelPollFailed) inner->diagnostic("warn", "安全通道轮询失败，正在重试");
+                        inner->channelPollFailed = true;
+                        return;
+                    }
+                    if (inner->channelPollFailed) inner->diagnostic("info", "安全通道轮询已恢复");
+                    inner->channelPollFailed = false;
+                    if (!batch->supported) {
+                        inner->diagnostic("warn", "签名服务未提供安全通道轮询");
                         inner->channelSupported = false;
                         inner->stopChannelPoll();
                         return;
@@ -1117,7 +1144,9 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                 }
             }
             if (!resp && resp.error().kind == msf::SsoError::Kind::Cancelled) return;
-            if (++self->ssoHeartbeatFailures >= 2) self->transport->disconnect();
+            ++self->ssoHeartbeatFailures;
+            self->diagnostic("warn", "会话心跳失败，连续次数：" + std::to_string(self->ssoHeartbeatFailures));
+            if (self->ssoHeartbeatFailures >= 2) self->transport->disconnect();
         });
     }
 

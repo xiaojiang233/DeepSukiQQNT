@@ -434,7 +434,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 
 - 默认直连。需要经过代理时设置 `proxy` 为 `127.0.0.1:7890` 这样的 `主机:端口`。只支持 HTTP CONNECT 代理。
 - `msf_host` 和 `msf_port` 保持默认值即可，除非你清楚自己在做什么。
-- 如果系统 DNS 返回的是 Clash TUN 的 fake-IP（`198.18.x.x`、`2001:2::x` 等），主程序会自动通过阿里 DoH 查询真实 A 记录后重连，不需要手工改 `msf_host`。DoH 也失败时，日志会明确写出 fake-IP 回退失败，而不是只报 `msf: connect failed`。
+- 系统 DNS 返回 Clash TUN 的 fake-IP（如 `198.18.x.x`）时，主程序先连接该地址，让代理按域名规则路由；连接失败后才通过阿里 DoH 查询真实 A 记录并重试。真实 IP 仍可能被 TUN 代理接管；若所有地址连接失败，请检查代理对 `msfwifi.3g.qq.com` 和 TCP 8080 的路由规则，必要时将该域名设为直连并排除 TUN 接管。显式配置 `qq.proxy` 时，代理必须支持 HTTP CONNECT 和目标端口。
 
 ---
 
@@ -703,6 +703,8 @@ flowchart LR
 | POST | `/management/save` | 原子保存已验证的 OneBot 端点及签名服务地址 |
 
 `status` 的 `data` 包含 `state`、`online`、`reconnecting`，以及 QQNT 当前生效的 `sign_url`、`sign_url_hidden`、`sign_url_from_cli`。地址中的查询参数、片段和 URL 凭据会被隐藏；`sign_url_from_cli` 表示启动参数 `--sign-url` 正在覆盖配置文件。WebUI 用它判断登录页是否应该请求二维码。
+
+`/management/logs` 返回最近 1000 条 QQNT 脱敏事件及缓冲容量、已移除数量；事件含秒和毫秒时间、序号、级别、来源和类别。WebUI 合并其自身及 QSign 部署事件，并兼容旧版主程序的日志格式。事件只存内存，相关进程重启后清空；启动窗口和 Docker 容器日志另由运行环境管理，不等同于该事件缓冲。安全通道事件只记录固定阶段、结果和数量，不记录账号、令牌或协议内容。
 
 配置请求包含 `revision`、`endpoints` 和可选的 `sign_url`、`sign_api_key`，先读取再提交。未提供的端点密钥按同名端点保留；未提供的签名 Key 也会保留，空字符串表示清除。签名服务地址中的查询参数及 URL 凭据读取时隐藏，未修改地址时保留原值；新增地址不得包含查询参数。非回环监听端点必须配置访问令牌。保存只修改 OneBot 端点和签名服务设置，其余配置（包括设备标识）保留；保存后重启生效，`--sign-url` 和非空 `DEEPSUKI_QSIGN_API_TOKEN` 等启动参数或环境变量仍可覆盖文件。
 

@@ -67,6 +67,21 @@ class ManagementIntegrationTests(unittest.TestCase):
         with urllib.request.urlopen(req, timeout=2) as response:
             return json.load(response)
 
+    def test_management_logs_are_structured_and_exclude_credentials(self):
+        for _ in range(50):
+            data = self.request("logs")["data"]
+            if data["items"]:
+                break
+            time.sleep(.1)
+        self.assertGreater(len(data["items"]), 0)
+        event = data["items"][-1]
+        self.assertIn("time_ms", event)
+        self.assertEqual(event["source"], "qqnt")
+        self.assertEqual(event["category"], "session")
+        self.assertIn("sequence", event)
+        self.assertNotIn("fixture-onebot", json.dumps(data))
+        self.assertNotIn("fixture-management-token", json.dumps(data))
+
     def test_config_auth_redaction_validation_and_save(self):
         with self.assertRaises(urllib.error.HTTPError) as unauthorized:
             self.request("config", token="")

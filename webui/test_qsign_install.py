@@ -121,7 +121,8 @@ class InstallationTests(unittest.IsolatedAsyncioTestCase):
             runtime = data / qsign_install.RUNTIME_WRAPPER
             runtime.parent.mkdir(parents=True)
             runtime.write_bytes(b"existing fixture")
-            installer = qsign_install.Installer(data, "http://127.0.0.1:18080", "")
+            events = []
+            installer = qsign_install.Installer(data, "http://127.0.0.1:18080", "", lambda level, message: events.append((level, message)))
             process = mock.Mock()
             process.poll.return_value = None
             with mock.patch.object(qsign_install, "capability", return_value={"supported": True, "reason": ""}), \
@@ -134,9 +135,36 @@ class InstallationTests(unittest.IsolatedAsyncioTestCase):
                 await installer.ensure_running()
                 await installer.task
             self.assertEqual(installer.state, "ready")
+            self.assertTrue(any("健康检查通过" in message for _, message in events))
             download.assert_not_awaited()
             self.assertEqual(spawn.call_args.args[0], [str(executable)])
             self.assertTrue(installer.installed())
+
+    async def test_startup_timeout_stops_unready_child_and_reports_timeout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp)
+            executable = data / "qsign-app" / qsign_install.VERSION / "DeepSuki-QSign.exe"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"fixture")
+            runtime = data / qsign_install.RUNTIME_WRAPPER
+            runtime.parent.mkdir(parents=True)
+            runtime.write_bytes(b"fixture")
+            installer = qsign_install.Installer(data, "http://127.0.0.1:18080", "")
+            process = mock.Mock()
+            process.poll.return_value = None
+            with mock.patch.object(qsign_install, "capability", return_value={"supported": True, "reason": ""}), \
+                 mock.patch.object(installer, "_health", new_callable=mock.AsyncMock, return_value=False), \
+                 mock.patch.object(qsign_install, "STARTUP_ATTEMPTS", 0), \
+                 mock.patch.object(qsign_install.subprocess, "Popen", return_value=process), \
+                 mock.patch.object(qsign_install.subprocess, "DETACHED_PROCESS", 8, create=True), \
+                 mock.patch.object(qsign_install.subprocess, "CREATE_NEW_PROCESS_GROUP", 512, create=True), \
+                 mock.patch.object(qsign_install.subprocess, "CREATE_NO_WINDOW", 134217728, create=True):
+                await installer.ensure_running()
+                await installer.task
+            self.assertEqual(installer.state, "failed")
+            self.assertIn("启动超时", installer.message)
+            process.terminate.assert_called_once()
+            process.wait.assert_called_once()
 
     async def test_auto_start_does_nothing_without_an_installation(self):
         with tempfile.TemporaryDirectory() as temp:

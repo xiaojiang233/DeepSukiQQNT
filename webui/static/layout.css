@@ -115,11 +115,14 @@
   font-weight: 700;
 }
 
+.sidebar-about {
+  margin-top: auto;
+}
+
 .sidebar-foot {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  margin-top: auto;
   padding: var(--sp-3) var(--sp-2) 0;
   border-top: 1px solid var(--separator);
 }

@@ -40,7 +40,7 @@ export const api = {
   logout: () => request<{ ok: boolean }>("/api/logout", { method: "POST" }),
 
   status: (signal?: AbortSignal) => request<Status>("/api/status", { signal }),
-  logs: (signal?: AbortSignal) => request<{ items: LogEntry[]; qqnt_available: boolean }>("/api/logs", { signal }),
+  logs: (signal?: AbortSignal) => request<{ items: LogEntry[]; qqnt_available: boolean; qqnt_dropped?: number | null }>("/api/logs", { signal }),
   settings: (signal?: AbortSignal) => request<ConsoleSettings>("/api/settings", { signal }),
 
   contacts: (signal?: AbortSignal) =>

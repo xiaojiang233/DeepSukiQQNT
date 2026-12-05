@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { LogOut, Menu, Moon, RefreshCw, Sun } from "lucide-react";
+import { Info, LogOut, Menu, Moon, RefreshCw, Sun } from "lucide-react";
 import qqntIcon from "../assets/qqnt-icon.png";
 import { api } from "../api/endpoints";
 import { describeError, onUnauthorized, setCsrfToken } from "../api/client";
@@ -20,6 +20,7 @@ import { QSignPage } from "../pages/QSignPage";
 import { QZonePage } from "../pages/QZonePage";
 import { LogsPage } from "../pages/LogsPage";
 import { SettingsPage } from "../pages/SettingsPage";
+import { AboutPage } from "../pages/AboutPage";
 
 function useHashPage(): [PageId, (page: PageId) => void] {
   const [page, setPage] = useState<PageId>(() => parseHash(window.location.hash));
@@ -220,6 +221,10 @@ function Sidebar({
         })}
       </nav>
 
+      <button type="button" className="nav-item sidebar-about" aria-current={page === "about" ? "page" : undefined}
+        onClick={() => onNavigate("about")}>
+        <Info size={17} aria-hidden="true" />关于
+      </button>
       <div className="sidebar-foot">
         <Avatar kind="user" id={accountId} label={nickname || "管"} size="sm" />
         <div className="sidebar-foot-text">
@@ -305,6 +310,8 @@ function Shell({
         return <QZonePage />;
       case "logs":
         return <LogsPage />;
+      case "about":
+        return <AboutPage />;
       case "settings":
         return (
           <SettingsPage

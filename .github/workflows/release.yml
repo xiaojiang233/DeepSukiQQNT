@@ -182,14 +182,16 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           notes="$(mktemp)"
           {
-            echo "DeepSuki QQNT ${tag}"
+            if [ -f ".github/release-notes/${tag}.md" ]; then
+              cat ".github/release-notes/${tag}.md"
+            else
+              echo "DeepSuki QQNT ${tag}"
+              echo
+              echo "Windows x64 用户可以下载一键运行包，解压后双击启动.bat。其他平台请选择对应的 qqnt_onebot 压缩包。"
+              echo "下载后用 SHA256SUMS.txt 核对，校验不一致请勿运行。"
+            fi
             echo
-            echo "Windows x64 的 DeepSukiQQNT-Windows-x64.zip 自带 Python、WebUI 和 QQNT，解压后双击 启动.bat 即可运行，不需要另装 Python；QQNT 和 WebUI 的输出在同一个命令窗口，关闭窗口会停止它们。"
-            echo
-            echo "其余 qqnt_onebot-* 压缩包里是一个平台的 qqnt_onebot 和 LICENSE。"
-            echo "所有发布包都没有 PDB、签名服务或签名运行时库；签名服务可在 WebUI 中部署，或使用 DeepSuki-QSign。"
-            echo
-            echo "下载后用 SHA256SUMS.txt 核对。校验不一致就不要运行。"
+            echo "## 文件校验值"
             echo
             echo '```'
             cat release/SHA256SUMS.txt

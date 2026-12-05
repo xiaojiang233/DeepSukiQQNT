@@ -1123,6 +1123,8 @@ button.msg-quote:focus-visible {
   flex: 1 1 8rem;
 }
 
+.log-unavailable { color: var(--text-secondary); margin: 0 0 var(--sp-3); font-size: 0.8125rem; }
+
 .log-list {
   display: flex;
   flex-direction: column;
@@ -1136,7 +1138,7 @@ button.msg-quote:focus-visible {
 
 .log-row {
   display: grid;
-  grid-template-columns: 5.5rem 4.5rem 5rem minmax(0, 1fr);
+  grid-template-columns: 10.5rem 4.5rem 5rem minmax(0, 1fr);
   gap: var(--sp-3);
   align-items: baseline;
   padding: 0.4375rem var(--sp-3);
@@ -1243,7 +1245,7 @@ button.msg-quote:focus-visible {
   }
 
   .log-row {
-    grid-template-columns: 4.75rem minmax(0, 1fr);
+    grid-template-columns: 10.5rem minmax(0, 1fr);
     row-gap: 0.125rem;
   }
 
@@ -1254,4 +1256,30 @@ button.msg-quote:focus-visible {
   .log-message {
     grid-column: 1 / -1;
   }
+}
+
+
+/* About */
+.about-page { display: grid; gap: var(--sp-4); max-width: 760px; }
+.about-intro { display: flex; align-items: center; gap: var(--sp-5); padding: var(--sp-6); }
+.about-icon { width: 76px; height: 76px; object-fit: contain; flex: none; }
+.about-intro h2 { margin: 0.25rem 0; font-size: 1.5rem; }
+.about-intro p:not(.about-eyebrow) { color: var(--text-secondary); }
+.about-eyebrow { color: var(--text-tertiary); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; }
+.about-details { margin: 0; }
+.about-details > div { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 0.8rem 0; border-bottom: 1px solid var(--separator); }
+.about-details > div:last-child { border-bottom: 0; }
+.about-details dt { color: var(--text-secondary); }
+.about-details dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin: 0; text-align: right; }
+.about-details a { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--accent-soft-text); }
+.about-dirty { color: var(--text-tertiary); font-size: 0.75rem; }
+.about-repository { display: flex; align-items: center; gap: var(--sp-3); color: var(--text); text-decoration: none; }
+.about-repository span { flex: 1; min-width: 0; }
+.about-repository strong, .about-repository small { display: block; }
+.about-repository small { color: var(--text-secondary); overflow-wrap: anywhere; margin-top: 0.2rem; }
+.about-repository:hover strong { text-decoration: underline; }
+@media (max-width: 480px) {
+  .about-intro { padding: var(--sp-4); gap: var(--sp-3); }
+  .about-icon { width: 58px; height: 58px; }
+  .about-details > div { flex-wrap: wrap; }
 }

@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  Info,
   KeyRound,
   LayoutDashboard,
   MessageSquare,
@@ -20,7 +21,8 @@ export type PageId =
   | "qsign"
   | "qzone"
   | "logs"
-  | "settings";
+  | "settings"
+  | "about";
 
 export type NavItem = { id: PageId; label: string; description: string; icon: LucideIcon };
 
@@ -51,9 +53,11 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-export const ALL_PAGES: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
+export const ABOUT_PAGE: NavItem = { id: "about", label: "关于", description: "版本、构建信息与项目地址", icon: Info };
 
-const OFFLINE_PAGES = new Set<PageId>(["login", "network", "qsign"]);
+export const ALL_PAGES: NavItem[] = [...NAV_GROUPS.flatMap((group) => group.items), ABOUT_PAGE];
+
+const OFFLINE_PAGES = new Set<PageId>(["login", "network", "qsign", "logs", "about"]);
 
 export function pageVisibleOffline(id: PageId): boolean {
   return OFFLINE_PAGES.has(id);

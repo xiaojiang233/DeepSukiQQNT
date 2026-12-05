@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "deepsuki/qqnt/codec/mini_proto.hpp"
+#include "deepsuki/qqnt/logging/event_log.hpp"
 #include "deepsuki/qqnt/codec/service_frame.hpp"
 #include "deepsuki/qqnt/codec/sso.hpp"
 #include "deepsuki/qqnt/codec/tlv.hpp"
@@ -620,6 +621,21 @@ private:
 
 } // namespace
 
+TEST_CASE("Event log keeps a bounded ordered snapshot and reports dropped entries", "[logging]") {
+    logging::EventLog log(2);
+    log.append("info", "first", "session");
+    log.append("warn", "second", "security");
+    log.append("error", "third", "session");
+    const auto snapshot = log.snapshot();
+    REQUIRE(snapshot["capacity"] == 2);
+    REQUIRE(snapshot["dropped"] == 1);
+    REQUIRE(snapshot["items"].size() == 2);
+    CHECK(snapshot["items"][0]["message"] == "second");
+    CHECK(snapshot["items"][0]["category"] == "security");
+    CHECK(snapshot["items"][1]["sequence"] == 3);
+    CHECK(snapshot["items"][1]["time_ms"].is_number_integer());
+}
+
 TEST_CASE("system service protobuf codecs and extended login session import", "[protocol][session]") {
     platform::ClientProfile profile;
     session::DeviceIdentity dev;
@@ -1116,6 +1132,7 @@ TEST_CASE("SecurityChannelProxy relays pre-login and post-login O3 requests and 
         std::condition_variable cv;
         bool gotQr = false;
         bool online = false;
+        std::vector<std::string> diagnostics;
 
         session::BotSession bot(loop, cfg);
         bot.setCallbacks({
@@ -1127,6 +1144,11 @@ TEST_CASE("SecurityChannelProxy relays pre-login and post-login O3 requests and 
             .onOnline = [&]() {
                 std::lock_guard lock(m);
                 online = true;
+                cv.notify_all();
+            },
+            .onDiagnostic = [&](std::string, std::string message) {
+                std::lock_guard lock(m);
+                diagnostics.push_back(std::move(message));
                 cv.notify_all();
             },
         });
@@ -1143,6 +1165,19 @@ TEST_CASE("SecurityChannelProxy relays pre-login and post-login O3 requests and 
         CHECK(server.postChannelUinMatched());
         CHECK(server.preChannelCompleted());
         CHECK(server.postChannelCompleted());
+        {
+            std::lock_guard lock(m);
+            CHECK(std::any_of(diagnostics.begin(), diagnostics.end(), [](const std::string& message) {
+                return message.find("安全通道初始化完成") != std::string::npos;
+            }));
+            CHECK(std::any_of(diagnostics.begin(), diagnostics.end(), [](const std::string& message) {
+                return message == "安全通道上报请求已响应";
+            }));
+            for (const auto& message : diagnostics) {
+                CHECK(message.find("session-fixture-key") == std::string::npos);
+                CHECK(message.find("10001") == std::string::npos);
+            }
+        }
 
         bot.logout();
         REQUIRE(server.waitForChannelClose(5s));

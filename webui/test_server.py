@@ -21,8 +21,11 @@ class WebUITests(unittest.IsolatedAsyncioTestCase):
         module.DATA = Path(self.temp.name)
         module.ADMIN_PASSWORD = "correct horse battery"
         self.mock = web.Application()
-        self.mock.router.add_post("/get_login_info", lambda _: web.json_response(
-            {"status": "ok", "data": {"user_id": 100, "nickname": "Bot"}}))
+        self.mock.router.add_post("/get_login_info", self.login_info)
+        self.mock.router.add_post("/get_status", lambda _: web.json_response(
+            {"status": "ok", "data": {"online": False}}))
+        self.mock.router.add_post("/get_version_info", lambda _: web.json_response(
+            {"status": "ok", "data": {"app_version": "0.2.3", "protocol_version": "v11"}}))
         self.mock.router.add_post("/send_private_msg", self.send_private)
         self.mock.router.add_post("/send_group_msg", self.send_group)
         self.mock.router.add_post("/get_group_member_list", self.group_members)
@@ -66,6 +69,20 @@ class WebUITests(unittest.IsolatedAsyncioTestCase):
         module.QSIGN_MANAGEMENT_TOKEN = "fixture-qsign-management"
         self.client = TestClient(TestServer(module.create_app()))
         await self.client.start_server()
+
+    async def login_info(self, _request):
+        if self._testMethodName == "test_status_keeps_version_when_login_info_fails":
+            return web.Response(status=503)
+        return web.json_response({"status": "ok", "data": {"user_id": 100, "nickname": "Bot"}})
+
+    async def test_status_keeps_version_when_login_info_fails(self):
+        await self.authenticate()
+        response = await self.client.get("/api/status")
+        self.assertEqual(response.status, 200)
+        status = await response.json()
+        self.assertEqual(status["qq"], "offline")
+        self.assertIsNone(status["account"])
+        self.assertEqual(status["version"]["app_version"], "0.2.3")
 
     async def send_private(self, request):
         self.sent_private = await request.json()
@@ -121,6 +138,18 @@ class WebUITests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post("/api/login", json={"password": module.ADMIN_PASSWORD})
         self.assertEqual(response.status, 200)
         return (await response.json())["csrf"]
+
+    async def test_logs_merge_millisecond_events_and_legacy_entries(self):
+        await self.authenticate()
+        app = self.client.server.app
+        app["logs"].clear()
+        app["logs"].append({"time": 100, "time_ms": 100500, "level": "info", "source": "qsign", "message": "new"})
+        mock_entries = {"items": [{"time": 100, "level": "info", "source": "qqnt", "message": "old"}]}
+        with mock.patch.object(module, "management_action", new_callable=mock.AsyncMock, return_value=mock_entries):
+            response = await self.client.get("/api/logs")
+            payload = await response.json()
+        self.assertTrue(payload["qqnt_available"])
+        self.assertEqual([item["message"] for item in payload["items"]], ["new", "old"])
 
     async def test_auth_and_csrf_are_required(self):
         self.assertEqual((await self.client.get("/api/conversations")).status, 401)

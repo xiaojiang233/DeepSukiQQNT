@@ -42,6 +42,8 @@ struct BotSessionCallbacks {
     // Fired when a dropped session will be retried with the saved tickets.
     std::function<void(unsigned attempt, std::chrono::milliseconds delay, std::string reason)> onReconnect;
     std::function<void(codec::SsoResponse packet)> onPushPacket;
+    // Diagnostic messages contain only fixed labels and numeric counters.
+    std::function<void(std::string level, std::string message)> onDiagnostic;
 };
 
 // Async QQNT production session managing QR generation, polling, confirmation,

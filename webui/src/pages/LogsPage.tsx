@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, SkeletonRows } from "../components/States";
 import { Panel, Tag } from "../components/Ui";
 import { useResource } from "../hooks/useResource";
 import { useVisibleInterval } from "../hooks/useVisibleInterval";
-import { formatClock } from "../utils/format";
+import { formatClock, formatDateTime } from "../utils/format";
 
 const POLL_MS = 10_000;
 
@@ -15,6 +15,7 @@ export function LogsPage() {
   const logs = useResource((signal) => api.logs(signal), []);
   const [level, setLevel] = useState("all");
   const [source, setSource] = useState("all");
+  const [category, setCategory] = useState("all");
   const [keyword, setKeyword] = useState("");
   const [autoRefresh, setAutoRefresh] = useState(true);
 
@@ -26,23 +27,25 @@ export function LogsPage() {
 
   const levels = useMemo(() => [...new Set(items.map((item) => item.level))].sort(), [items]);
   const sources = useMemo(() => [...new Set(items.map((item) => item.source))].sort(), [items]);
+  const categories = useMemo(() => [...new Set(items.map((item) => item.category || "other"))].sort(), [items]);
 
   const filtered = useMemo(() => {
     const needle = keyword.trim().toLowerCase();
     return items.filter((item: LogEntry) => {
       if (level !== "all" && item.level !== level) return false;
       if (source !== "all" && item.source !== source) return false;
-      if (needle && !item.message.toLowerCase().includes(needle) && !item.source.toLowerCase().includes(needle))
+      if (category !== "all" && (item.category || "other") !== category) return false;
+      if (needle && !item.message.toLowerCase().includes(needle) && !item.source.toLowerCase().includes(needle) && !(item.category ?? "").toLowerCase().includes(needle))
         return false;
       return true;
     });
-  }, [items, level, source, keyword]);
+  }, [items, level, source, category, keyword]);
 
   return (
     <>
       <Panel
         title="运行日志"
-        description={`共 ${items.length} 条，显示 ${filtered.length} 条`}
+        description={`共 ${items.length} 条，显示 ${filtered.length} 条；日志保存在内存中，服务重启后清空`}
         actions={
           <button type="button" className="btn btn-secondary btn-sm" onClick={logs.reload} disabled={logs.loading}>
             <RefreshCw size={14} aria-hidden="true" />
@@ -50,6 +53,8 @@ export function LogsPage() {
           </button>
         }
       >
+        {logs.data && !logs.data.qqnt_available && <p className="log-unavailable" role="status">QQNT 管理日志暂不可用，当前仅显示 WebUI 事件。</p>}
+        {!!logs.data?.qqnt_dropped && <p className="log-unavailable" role="status">QQNT 的历史缓冲已满，已移除 {logs.data.qqnt_dropped} 条较早事件。</p>}
         <div className="log-filters">
           <label className="field">
             <span className="field-label">级别</span>
@@ -71,6 +76,13 @@ export function LogsPage() {
                   {item}
                 </option>
               ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">类别</span>
+            <select value={category} onChange={(event) => setCategory(event.target.value)}>
+              <option value="all">全部</option>
+              {categories.map((item) => <option key={item} value={item}>{({ session: "会话", security: "安全通道", signing: "签名服务", service: "服务", other: "未分类" } as Record<string, string>)[item] ?? item}</option>)}
             </select>
           </label>
           <label className="field">
@@ -112,7 +124,7 @@ export function LogsPage() {
         <div className="log-list" role="log" aria-label="运行日志">
           {filtered.map((item, index) => (
             <div className="log-row" key={`${item.time}-${item.source}-${index}`}>
-              <span className="log-time">{formatClock(item.time * 1000)}</span>
+              <span className="log-time">{formatDateTime(item.time).slice(0, 10)} {formatClock(item.time * 1000)}</span>
               <span>
                 <Tag>{item.level}</Tag>
               </span>

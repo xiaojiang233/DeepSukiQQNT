@@ -61,6 +61,7 @@ struct BotClientCallbacks {
     std::function<void(const protocol::PushEvent& notice)> onNotice;
     std::function<void(const protocol::PushEvent& request)> onRequest;
     std::function<void(codec::SsoResponse packet)> onOtherPushPacket;
+    std::function<void(std::string level, std::string message)> onDiagnostic;
 };
 
 class ContactCache {

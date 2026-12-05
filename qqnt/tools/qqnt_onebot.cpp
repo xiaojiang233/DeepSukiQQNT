@@ -1,3 +1,4 @@
+#include "deepsuki/qqnt/logging/event_log.hpp"
 #include "deepsuki/qqnt/onebot11/cq_codec.hpp"
 #include "deepsuki/qqnt/onebot11/config.hpp"
 #include "deepsuki/qqnt/onebot11/server.hpp"
@@ -711,17 +712,7 @@ int main(int argc, char** argv) {
 
     auto botSession = std::make_shared<session::BotSession>(loop, std::move(sessionCfg));
     auto botClient = std::make_shared<runtime::BotClient>(botSession);
-    struct ManagementLog {
-        std::mutex mutex;
-        std::deque<nlohmann::json> items;
-        void append(std::string_view level, std::string_view message) {
-            std::lock_guard lock(mutex);
-            if (items.size() >= 200) items.pop_front();
-            items.push_back({{"time", static_cast<std::int64_t>(std::time(nullptr))},
-                             {"level", level}, {"source", "qqnt"}, {"message", message}});
-        }
-    };
-    auto managementLog = std::make_shared<ManagementLog>();
+    auto managementLog = std::make_shared<logging::EventLog>();
     botClient->setSukiCommandEnabled(opt.sukiCommand);
     if (!opt.configuredEndpoints) opt.endpoints.push_back({"default", "http_ws", opt.ob11});
     std::vector<std::shared_ptr<onebot11::OneBot11Server>> ob11Servers;
@@ -805,8 +796,7 @@ int main(int argc, char** argv) {
                 return result;
             }
             if (action == "management/logs") {
-                std::lock_guard lock(managementLog->mutex);
-                return Json{{"items", managementLog->items}};
+                return managementLog->snapshot();
             }
             if (action == "management/validate") return management::updateEndpoints(configPath, params, false);
             if (action == "management/save") return management::updateEndpoints(configPath, params, true);
@@ -911,7 +901,7 @@ int main(int argc, char** argv) {
         if (success) {
             return;
         }
-        managementLog->append("error", "登录尝试失败");
+        managementLog->append("error", "登录尝试失败，错误码：" + std::to_string(retcode));
         if (botSession->isReconnecting()) {
             std::lock_guard lock(printMutex);
             std::cerr << "[session] reconnect attempt failed ("
@@ -995,7 +985,14 @@ int main(int argc, char** argv) {
     };
 
     cbs.onOffline = [&opt, &printMutex, managementLog, managed = bool(managementServer)](std::string reason, std::string title, std::string message) {
-        managementLog->append("warn", "QQ 会话已离线");
+        const char* offlineSummary = reason == "kicked" ? "QQ 会话被服务器踢下线" :
+                                     reason == "disconnected" ? "QQ 连接已断开" :
+                                     reason == "logout" ? "QQ 已退出登录" : "QQ 会话已离线";
+        if (reason == "disconnected" && message.find("heartbeat timeout") != std::string::npos)
+            offlineSummary = "QQ 连接已断开：网络心跳超时";
+        else if (reason == "disconnected" && message.find("heartbeat rejected") != std::string::npos)
+            offlineSummary = "QQ 连接已断开：网络心跳被拒绝";
+        managementLog->append("warn", offlineSummary);
         removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
         {
             std::lock_guard lock(printMutex);
@@ -1009,12 +1006,16 @@ int main(int argc, char** argv) {
     };
 
     cbs.onReconnect = [&printMutex, managementLog](unsigned attempt, std::chrono::milliseconds delay, std::string reason) {
-        managementLog->append("info", "正在尝试重新连接");
         const auto seconds = std::max<long long>(1, (delay.count() + 999) / 1000);
+        managementLog->append("info", "准备重新连接，第 " + std::to_string(attempt) + " 次，等待 " + std::to_string(seconds) + " 秒");
         std::lock_guard lock(printMutex);
         std::cout << "[session] reconnecting in " << seconds << "s (attempt " << attempt
                   << "): " << sanitizeForLog(reason, 128) << "\n";
         std::cout.flush();
+    };
+
+    cbs.onDiagnostic = [managementLog](std::string level, std::string message) {
+        managementLog->append(level, message, "security");
     };
 
     cbs.onMessage = [&printMutex](const protocol::BotMessage& msg, int64_t messageId) {

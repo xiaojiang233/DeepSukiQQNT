@@ -102,6 +102,19 @@ class ProbeIntegrationTests(unittest.TestCase):
         self.assertIn("msf link ready", result.stdout)
         self.assertIn("frame 8B (not decodable", result.stdout)
 
+    def test_connection_failure_reports_endpoint_and_routing_hint(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reserved:
+            reserved.bind(("127.0.0.1", 0))
+            port = reserved.getsockname()[1]
+            result = subprocess.run(
+                [PROBE, "--direct", "--host", "127.0.0.1", "--port", str(port),
+                 "--heartbeat-only", "--wait", "1"],
+                text=True, capture_output=True, timeout=12,
+            )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"connect failed to 127.0.0.1:{port}", result.stdout)
+        self.assertIn("check proxy routing and firewall", result.stdout)
+
     def test_proxy_hostname_is_resolved_before_connect(self):
         def proxy_handler(conn):
             connect_request(conn)
