@@ -211,13 +211,13 @@ qqnt_onebot --config config.json
 | Linux x64 | `qqnt_onebot-linux-x64.tar.gz` |
 | Linux ARM64 | `qqnt_onebot-linux-arm64.tar.gz` |
 
-标签是 `v` 加上 `qqnt/include/deepsuki/qqnt/version.hpp` 里的 `kFrameworkVersion`。当前源码版本是 `0.2.4`，对应标签 `v0.2.4`。标签和源码版本不一致时，工作流会失败。
+标签是 `v` 加上 `qqnt/include/deepsuki/qqnt/version.hpp` 里的 `kFrameworkVersion`。当前源码版本是 `0.2.5`，对应预发布标签 `v0.2.5`。标签和源码版本不一致时，工作流会失败。
 
 文件地址的形式是：
 
 ```text
-https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.2.4/qqnt_onebot-linux-x64.tar.gz
-https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.2.4/SHA256SUMS.txt
+https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.2.5/qqnt_onebot-linux-x64.tar.gz
+https://github.com/xiaojiang233/DeepSukiQQNT/releases/download/v0.2.5/SHA256SUMS.txt
 ```
 
 同一个 Release 里的 `SHA256SUMS.txt` 给出每个压缩包的 SHA-256。在 Linux 上可以在下载目录执行 `sha256sum -c SHA256SUMS.txt`。在 Windows 上可以用 `Get-FileHash` 对照文件里的对应一行。通过 GitHub 镜像下载时，镜像只作为这条地址前面的前缀；下载后仍然用这份校验值核对，不一致就不要运行。

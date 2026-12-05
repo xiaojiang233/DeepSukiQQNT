@@ -13,6 +13,8 @@ Endpoints:
 import json
 import hashlib
 import hmac
+import itertools
+import secrets
 import os
 import re
 import shutil
@@ -155,6 +157,17 @@ def validate_hex(raw, allow_empty: bool = True) -> str:
     return raw.lower()
 
 
+# Worker-native request IDs restart at 1 in every process. Public IDs must not
+# repeat when a worker is restarted while an earlier response is in flight.
+_channel_ids = itertools.count(secrets.randbits(48) + 1)
+_channel_ids_lock = threading.Lock()
+
+
+def _new_channel_id():
+    with _channel_ids_lock:
+        return next(_channel_ids)
+
+
 class WorkerHandle:
     def __init__(self, key: str):
         self.key = key
@@ -165,9 +178,11 @@ class WorkerHandle:
         self.initialized = False
         self.cur_uin = None
         self.cur_qimei = None
+        self.pending_channel_ids = {}
         self.last_used = time.monotonic()
 
     def _spawn_locked(self):
+        self.pending_channel_ids.clear()
         os.makedirs(self.data_dir, mode=0o700, exist_ok=True)
         try:
             os.chmod(self.data_dir, 0o700)
@@ -212,6 +227,17 @@ class WorkerHandle:
         if not reply:
             raise RuntimeError("qsign_worker exited unexpectedly")
         res = json.loads(reply)
+        requests = res.get("requests")
+        if isinstance(requests, list):
+            for request in requests:
+                native_id = request.get("id")
+                if not isinstance(native_id, int) or isinstance(native_id, bool) or native_id <= 0:
+                    raise RuntimeError("invalid worker channel request id")
+                if len(self.pending_channel_ids) >= 4096:
+                    raise RuntimeError("too many pending channel requests")
+                public_id = _new_channel_id()
+                self.pending_channel_ids[public_id] = native_id
+                request["id"] = public_id
         self.last_used = time.monotonic()
         return res
 
@@ -288,10 +314,13 @@ class WorkerHandle:
             self.last_used = time.monotonic()
             if self.proc is None or self.proc.poll() is not None or not self.initialized:
                 raise RuntimeError("channel session not active")
+            native_id = self.pending_channel_ids.pop(req_id, None)
+            if native_id is None:
+                raise RuntimeError("unknown channel request")
             safe_label = label if SAFE_CMD_RE.match(label or "") else "error"
             resp_arg = resp_hex if resp_hex else "-"
             res = self._rpc_locked(
-                f"COMPLETE {int(req_id)} {1 if ok_flag else 0} {safe_label} {resp_arg} {max(0, min(200, int(wait_ms)))}"
+                f"COMPLETE {int(native_id)} {1 if ok_flag else 0} {safe_label} {resp_arg} {max(0, min(200, int(wait_ms)))}"
             )
             if not res.get("ok"):
                 raise RuntimeError(res.get("error", "COMPLETE failed"))
@@ -308,6 +337,7 @@ class WorkerHandle:
             return {"ok": True, "requests": res.get("requests", [])}
 
     def close_locked(self, remove_dir: bool):
+        self.pending_channel_ids.clear()
         if self.proc is not None:
             try:
                 if self.proc.poll() is None and self.proc.stdin is not None:

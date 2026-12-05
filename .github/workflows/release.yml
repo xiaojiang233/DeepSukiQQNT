@@ -181,6 +181,10 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME}"
           notes="$(mktemp)"
+          release_flags=()
+          if [ -f ".github/release-notes/${tag}.prerelease" ]; then
+            release_flags+=(--prerelease)
+          fi
           {
             if [ -f ".github/release-notes/${tag}.md" ]; then
               cat ".github/release-notes/${tag}.md"
@@ -199,7 +203,7 @@ jobs:
           } > "$notes"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" release/* --clobber
-            gh release edit "$tag" --notes-file "$notes"
+            gh release edit "$tag" --notes-file "$notes" "${release_flags[@]}"
           else
-            gh release create "$tag" release/* --title "DeepSuki QQNT ${tag}" --notes-file "$notes"
+            gh release create "$tag" release/* --verify-tag --title "DeepSuki QQNT ${tag}" --notes-file "$notes" "${release_flags[@]}"
           fi

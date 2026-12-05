@@ -125,6 +125,29 @@ std::string sanitizeForLog(std::string_view input, std::size_t maxLen = 120) {
     return out;
 }
 
+std::string sanitizeKickText(std::string text, std::size_t maxLen) {
+    constexpr std::string_view hidden = "[链接已隐藏]";
+    for (std::size_t scheme = text.find("://"); scheme != std::string::npos;) {
+        auto begin = scheme;
+        while (begin > 0) {
+            const char ch = text[begin - 1];
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                  (ch >= '0' && ch <= '9') || ch == '+' || ch == '-' || ch == '.')) break;
+            --begin;
+        }
+        const auto end = text.find_first_of(" \r\n\t<>\"'", scheme + 3);
+        text.replace(begin, end == std::string::npos ? end : end - begin, hidden);
+        scheme = text.find("://", begin + hidden.size());
+    }
+    if (text.size() > maxLen) {
+        auto end = maxLen;
+        while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) --end;
+        text.resize(end);
+        text.append("...");
+    }
+    return sanitizeForLog(text, text.size());
+}
+
 std::string toHex(std::span<const std::uint8_t> data) {
     static constexpr char kHex[] = "0123456789abcdef";
     std::string out;
@@ -909,10 +932,15 @@ int main(int argc, char** argv) {
             return;
         }
         if (fastLogin.exchange(false)) {
-            std::lock_guard lock(printMutex);
-            std::cerr << "[session] fast login failed (" << sanitizeForLog(message, 160)
-                      << "). Showing a QR code.\n";
-            botSession->startQrLogin();
+            {
+                std::lock_guard lock(printMutex);
+                std::cerr << "[session] fast login failed (" << sanitizeForLog(message, 160)
+                          << "). Showing a QR code.\n";
+            }
+            // A rejected registration can leave the session Authenticated.
+            // Clear it before starting QR login, and never hold printMutex
+            // across callbacks which may synchronously report state changes.
+            botSession->logout([botSession] { botSession->startQrLogin(); });
             return;
         }
         removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
@@ -992,15 +1020,17 @@ int main(int argc, char** argv) {
             offlineSummary = "QQ 连接已断开：网络心跳超时";
         else if (reason == "disconnected" && message.find("heartbeat rejected") != std::string::npos)
             offlineSummary = "QQ 连接已断开：网络心跳被拒绝";
-        managementLog->append("warn", offlineSummary);
+        const bool kicked = reason == "kicked";
+        const std::string detail = kicked
+            ? sanitizeKickText(std::move(title), 96) + " - " + sanitizeKickText(std::move(message), 512)
+            : sanitizeForLog(title, 64) + " - " + sanitizeForLog(message, 128);
+        managementLog->append("warn", kicked ? std::string(offlineSummary) + "：" + detail : offlineSummary);
         removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
         {
             std::lock_guard lock(printMutex);
-            std::cout << "[session] Offline (" << reason << "): "
-                      << sanitizeForLog(title, 64) << " - "
-                      << sanitizeForLog(message, 128) << "\n";
+            std::cout << "[session] Offline (" << reason << "): " << detail << "\n";
         }
-        if (reason == "kicked" && !managed) {
+        if (kicked && !managed) {
             requestStop(1);
         }
     };

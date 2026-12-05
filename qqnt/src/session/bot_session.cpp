@@ -16,10 +16,16 @@
 #include <atomic>
 #include <future>
 #include <mutex>
+#include <string_view>
 #include <unordered_set>
 
 namespace deepsuki::qqnt::session {
 namespace {
+
+bool isSecurityKeyEstablishment(std::string_view command) {
+    return command == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Establish" ||
+           command == "trpc.o3.ecdh_access.EcdhAccess.SsoEstablishShareKey";
+}
 
 void cleanseBytes(std::vector<std::uint8_t>& v) noexcept {
     if (!v.empty()) {
@@ -95,6 +101,8 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
     bool channelPollPending{false};
     bool channelPollFailed{false};
     std::unordered_set<std::uint64_t> activeChannelRequestIds;
+    std::vector<sign::SecurityChannelRequest> deferredAuthenticatedChannelRequests;
+    bool registerWaitingForChannel{false};
     bool reconnecting{false};
     std::atomic<bool> reconnectingAtomic{false};
     bool hasReconnectTimer{false};
@@ -212,6 +220,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
     }
 
     void failLogin(int retcode, std::string message, bool markFlowFailed) {
+        deferredAuthenticatedChannelRequests.clear();
         stopLoginTimers();
         cancelActiveLoginRequest();
         clearEphemeral();
@@ -268,8 +277,30 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
             config.transport.signUrl.empty()) {
             return;
         }
+        const auto state = flow.state();
+        const bool authenticated =
+            (state == QrLoginState::Authenticated || state == QrLoginState::Online) &&
+            store.hasCredentials();
+        // The worker can return its key exchange and the associated report together
+        // while signing wtlogin.login. Both belong to the authenticated session.
+        const bool waitForTickets = !authenticated && std::ranges::any_of(requests, [](const auto& req) {
+            return req.id != 0 && isSecurityKeyEstablishment(req.command);
+        });
         for (auto& req : requests) {
             if (req.id == 0 || req.command.empty()) {
+                continue;
+            }
+            if (waitForTickets) {
+                const auto duplicate = std::find_if(deferredAuthenticatedChannelRequests.begin(),
+                    deferredAuthenticatedChannelRequests.end(), [&req](const auto& entry) { return entry.id == req.id; });
+                if (duplicate == deferredAuthenticatedChannelRequests.end()) {
+                    if (deferredAuthenticatedChannelRequests.size() >= 32) {
+                        diagnostic("warn", "待认证安全通道请求过多");
+                    } else {
+                        deferredAuthenticatedChannelRequests.push_back(std::move(req));
+                        diagnostic("info", "安全通道请求等待登录票据");
+                    }
+                }
                 continue;
             }
             if (activeChannelRequestIds.size() >= 256) {
@@ -282,10 +313,6 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
             msf::SsoRequestOptions opts;
             opts.command = req.command;
             opts.payload = std::move(req.payload);
-            const auto st = flow.state();
-            const bool authenticated =
-                (st == QrLoginState::Authenticated || st == QrLoginState::Online) &&
-                store.hasCredentials();
             if (authenticated) {
                 opts.protocol = codec::ServiceProtocol::Protocol12;
                 opts.encrypt = codec::EncryptType::D2Key;
@@ -306,12 +333,13 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                     if (!self || gen != self->generation || !self->transport) {
                         return;
                     }
-                    self->activeChannelRequestIds.erase(reqId);
                     if (!self->channelSupported) {
+                        self->activeChannelRequestIds.erase(reqId);
+                        self->maybeResumeDeferredRegistration(gen);
                         return;
                     }
                     const bool ok = resp.has_value() && resp->retcode == 0;
-                    const bool securityEstablish = cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Establish";
+                    const bool securityEstablish = isSecurityKeyEstablishment(cmd);
                     const bool securityReport = cmd == "trpc.o3.report.Report.SsoReport";
                     if (securityEstablish || securityReport) {
                         const std::string name = securityEstablish ? "安全通道密钥建立" : "安全通道上报";
@@ -327,25 +355,32 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                            : std::span<const std::uint8_t>{};
                     self->transport->completeSecurityChannelRequest(
                         reqId, ok, std::move(label), payload,
-                        [weak, gen](std::expected<sign::SecurityChannelBatch, std::string> next) {
+                        [weak, gen, reqId](std::expected<sign::SecurityChannelBatch, std::string> next) {
                             auto inner = weak.lock();
                             if (!inner || gen != inner->generation) {
                                 return;
                             }
+                            inner->activeChannelRequestIds.erase(reqId);
                             if (!next) {
                                 inner->diagnostic("warn", "安全通道响应回传失败");
                             } else if (!next->supported) {
                                 inner->diagnostic("warn", "签名服务不支持安全通道响应回传");
                                 inner->channelSupported = false;
                                 inner->stopChannelPoll();
-                                return;
-                            }
-                            if (next && !next->requests.empty()) {
+                            } else if (!next->requests.empty()) {
                                 inner->relayChannelRequests(gen, std::move(next->requests));
                             }
+                            inner->maybeResumeDeferredRegistration(gen);
                         });
                 });
         }
+    }
+
+    void maybeResumeDeferredRegistration(std::uint64_t gen) {
+        if (gen != generation) return;
+        if (!registerWaitingForChannel || !activeChannelRequestIds.empty()) return;
+        registerWaitingForChannel = false;
+        sendRegisterSessionRequest(gen);
     }
 
     template <typename Fn>
@@ -426,11 +461,15 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
             auto kick = protocol::parseKickNtNotice(pkt.payload);
             const std::string title = kick ? kick->tipsTitle : "Kicked";
             const std::string info = kick ? kick->tipsInfo : "Session kicked by server";
+            if (kick) {
+                diagnostic("warn", kick->isSameDevice ? "下线通知的同设备标记：是" : "下线通知的同设备标记：否");
+            }
             stopSsoHeartbeat();
             stopReconnect();
             stopLoginTimers();
             clearEphemeral();
             activeChannelRequestIds.clear();
+            deferredAuthenticatedChannelRequests.clear();
             ++generation;
             const auto prev = flow.state();
             if (prev == QrLoginState::Online || prev == QrLoginState::Authenticated) {
@@ -466,6 +505,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         clearEphemeral();
         activeLoginReqId = 0;
         activeChannelRequestIds.clear();
+        deferredAuthenticatedChannelRequests.clear();
         const auto cur = flow.state();
         if (config.autoReconnect && store.hasCredentials() &&
             (cur == QrLoginState::Online || cur == QrLoginState::Authenticated || reconnecting)) {
@@ -544,8 +584,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         clearEphemeral();
         store.clear();
         activeChannelRequestIds.clear();
-        channelSupported = true;
-        activeChannelRequestIds.clear();
+        deferredAuthenticatedChannelRequests.clear();
         channelSupported = true;
         const std::uint64_t gen = ++generation;
         loginStartPending = gen;
@@ -730,34 +769,41 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                 auto self = weak.lock();
                 if (!self || gen != self->generation || !self->attempt) return;
                 self->activeLoginReqId = 0;
-                if (!resp) {
+                const bool timedOut = !resp && resp.error().kind == msf::SsoError::Kind::Timeout;
+                if (!resp && !timedOut) {
                     if (resp.error().kind == msf::SsoError::Kind::Cancelled) return;
                     self->failLogin(-1, resp.error().message, true);
                     return;
                 }
-                if (resp->retcode != 0) {
-                    self->failLogin(resp->retcode,
-                                    "trans_emp 0x12 rejected: " + resp->extra, true);
-                    return;
-                }
-                auto code2d = wtlogin::decryptTransEmpCode2d(
-                    resp->payload, self->attempt->req.clientPrivate,
-                    self->config.transport.profile.wtloginServerPublicKey);
-                if (!code2d) {
-                    self->failLogin(-1, code2d.error(), true);
-                    return;
-                }
-                auto pollResult = wtlogin::parseTransEmp12Code2d(
-                    *code2d, self->config.transport.profile.appId);
-                cleanseBytes(*code2d);
-                if (!pollResult) {
-                    self->failLogin(-1, pollResult.error(), true);
-                    return;
+                wtlogin::QrPollResult pollResult;
+                if (resp) {
+                    if (resp->retcode != 0) {
+                        self->failLogin(resp->retcode,
+                                        "trans_emp 0x12 rejected: " + resp->extra, true);
+                        return;
+                    }
+                    auto code2d = wtlogin::decryptTransEmpCode2d(
+                        resp->payload, self->attempt->req.clientPrivate,
+                        self->config.transport.profile.wtloginServerPublicKey);
+                    if (!code2d) {
+                        self->failLogin(-1, code2d.error(), true);
+                        return;
+                    }
+                    auto parsed = wtlogin::parseTransEmp12Code2d(
+                        *code2d, self->config.transport.profile.appId);
+                    cleanseBytes(*code2d);
+                    if (!parsed) {
+                        self->failLogin(-1, parsed.error(), true);
+                        return;
+                    }
+                    pollResult = std::move(*parsed);
                 }
 
                 const auto stateBeforeComplete = self->flow.state();
-                auto completed = self->flow.completePoll(
-                    pollToken, *pollResult, QrLoginFlow::Clock::now());
+                const auto completedAt = QrLoginFlow::Clock::now();
+                auto completed = timedOut
+                    ? self->flow.completePoll(pollToken, QrPollStatus::NoResponse, completedAt)
+                    : self->flow.completePoll(pollToken, pollResult, completedAt);
                 if (!completed) {
                     if (completed.error() == QrLoginError::Expired) {
                         self->stopLoginTimers();
@@ -776,12 +822,13 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                 switch (self->flow.state()) {
                     case QrLoginState::WaitingForScan:
                     case QrLoginState::WaitingForConfirmation:
+                        if (timedOut) self->diagnostic("warn", "二维码状态查询超时，将继续轮询同一张二维码");
                         self->scheduleNextPoll(gen);
                         break;
                     case QrLoginState::Confirmed:
                         self->stopLoginTimers();
-                        if (pollResult->confirmation) {
-                            self->exchangeTickets(gen, *pollResult->confirmation);
+                        if (pollResult.confirmation) {
+                            self->exchangeTickets(gen, *pollResult.confirmation);
                         } else {
                             self->failLogin(-1, "missing QR confirmation payload", true);
                         }
@@ -945,6 +992,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         clearEphemeral();
         store.clear();
         activeChannelRequestIds.clear();
+        deferredAuthenticatedChannelRequests.clear();
         channelSupported = true;
 
         if (!store.replaceCoreTickets(a2, d2, d2Key)) {
@@ -989,6 +1037,12 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         if (gen != generation || flow.state() != QrLoginState::Authenticated || !transport) {
             return;
         }
+        registerWaitingForChannel = false;
+        if (!deferredAuthenticatedChannelRequests.empty()) {
+            auto pending = std::move(deferredAuthenticatedChannelRequests);
+            deferredAuthenticatedChannelRequests.clear();
+            relayChannelRequests(gen, std::move(pending));
+        }
         const std::weak_ptr<Impl> weak = shared_from_this();
         syncSecurityChannelThen(gen, std::to_string(store.uin()), [weak, gen] {
             if (auto self = weak.lock()) {
@@ -1001,6 +1055,14 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         if (gen != generation || flow.state() != QrLoginState::Authenticated || !transport) {
             return;
         }
+        if (channelSupported && !activeChannelRequestIds.empty()) {
+            if (!registerWaitingForChannel) {
+                registerWaitingForChannel = true;
+                diagnostic("info", "等待安全通道建立完成后再注册上线");
+            }
+            return;
+        }
+        registerWaitingForChannel = false;
         msf::SsoRequestOptions opts;
         opts.command = "trpc.msg.register_proxy.RegisterProxy.SsoInfoSync";
         opts.payload = protocol::buildSsoInfoSyncRequest(config.transport.profile, store.device());
@@ -1151,6 +1213,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
     }
 
     void cancel() {
+        deferredAuthenticatedChannelRequests.clear();
         const bool wasReconnecting = reconnecting;
         stopReconnect();
         ++generation;
@@ -1190,6 +1253,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         cancelActiveLoginRequest();
         clearEphemeral();
         activeChannelRequestIds.clear();
+        deferredAuthenticatedChannelRequests.clear();
         const auto prev = flow.state();
         auto done = std::make_shared<std::function<void()>>(std::move(after));
         auto finish = [done] {

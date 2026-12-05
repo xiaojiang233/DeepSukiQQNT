@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "deepsuki/qqnt/codec/mini_proto.hpp"
 #include "deepsuki/qqnt/logging/event_log.hpp"
@@ -24,6 +25,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -137,6 +139,18 @@ public:
                         const bool ok = request.value("ok", false);
                         if (reqId == 101 && ok) preChannelCompleted_.store(true, std::memory_order_relaxed);
                         if (reqId == 102 && ok) postChannelCompleted_.store(true, std::memory_order_relaxed);
+                        if (reqId == 103 && ok) earlyA2Completed_.store(true, std::memory_order_relaxed);
+                        if (reqId == 104 && ok) {
+                            auto reply = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                         "Content-Length: " + std::to_string(body.size()) +
+                                         "\r\nConnection: close\r\n\r\n" + body;
+                            loop_->runAfter(0.2, [completed = earlyReportCompleted_, conn, reply = std::move(reply)] {
+                                completed->store(true, std::memory_order_relaxed);
+                                conn->send(reply);
+                                conn->shutdown();
+                            });
+                            return;
+                        }
                         cv_.notify_all();
                     } else if (requestLine.rfind("POST /channel/close ", 0) == 0) {
                         channelClosed_.store(true, std::memory_order_relaxed);
@@ -156,7 +170,11 @@ public:
                     !request["src"].get<std::string>().empty()) {
                     validQrSign_.store(true, std::memory_order_relaxed);
                 }
-                const std::string body = mockChannelEnabled_.load(std::memory_order_relaxed)
+                const bool earlyA2 = earlyA2Enabled_.load(std::memory_order_relaxed) &&
+                    request.is_object() && request.value("cmd", "") == "wtlogin.login";
+                const std::string body = earlyA2
+                    ? R"({"value":{"sign":"aabb","token":"","extra":"5a5a"},"channel_requests":[{"id":103,"cmd":"trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Establish","data":"0102"},{"id":104,"cmd":"trpc.o3.report.Report.SsoReport","data":"aa55"}]})"
+                    : mockChannelEnabled_.load(std::memory_order_relaxed)
                     ? R"({"value":{"sign":"aabb","token":"","extra":"5a5a"},"channel_requests":[]})"
                     : R"({"value":{"sign":"","token":"","extra":"5a5a"}})";
                 conn->send("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
@@ -199,10 +217,21 @@ public:
         registerMessage_ = std::move(msg);
     }
     void setHangSign(bool hang) { hangSign_.store(hang, std::memory_order_relaxed); }
+    void dropFirstConfirmationPoll() { dropConfirmationPoll_.store(true, std::memory_order_relaxed); }
     void ignoreSsoHeartbeat(bool ignore) { ignoreHeartbeat_.store(ignore, std::memory_order_relaxed); }
     void ignoreHeartbeatAlive(bool ignore) { ignoreHeartbeatAlive_.store(ignore, std::memory_order_relaxed); }
     void setSsoHeartbeatInterval(std::uint64_t sec) { ssoHeartbeatIntervalResp_.store(sec, std::memory_order_relaxed); }
     void enableMockChannel(bool enabled) { mockChannelEnabled_.store(enabled, std::memory_order_relaxed); }
+    void enableEarlyA2() { earlyA2Enabled_.store(true, std::memory_order_relaxed); }
+    bool earlyA2Authenticated() const { return earlyA2Authenticated_.load(std::memory_order_relaxed); }
+    bool earlyReportAuthenticated() const { return earlyReportAuthenticated_.load(std::memory_order_relaxed); }
+    bool registeredBeforeSecurityCompletion() const {
+        return registerBeforeSecurityComplete_.load(std::memory_order_relaxed);
+    }
+    bool waitForEarlyA2Completion(std::chrono::milliseconds timeout) {
+        std::unique_lock lock(mutex_);
+        return cv_.wait_for(lock, timeout, [&] { return earlyA2Completed_.load(std::memory_order_relaxed); });
+    }
     void requireSignKey(bool required) { requireSignKey_.store(required, std::memory_order_relaxed); }
     void closeFirstRegistration() { closeFirstRegistration_.store(true, std::memory_order_relaxed); }
     void usePlaceholderUin() { mockUin_ = 0; }
@@ -336,7 +365,8 @@ private:
             return;
         }
         if (cmd == "trpc.o3.report.Report.SsoReport" ||
-            cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoEstablishShareKey") {
+            cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoEstablishShareKey" ||
+            cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Establish") {
             if (cmd == "trpc.o3.report.Report.SsoReport" &&
                 svc->protocol == codec::ServiceProtocol::Protocol13 &&
                 svc->encrypt == codec::EncryptType::Empty) {
@@ -345,6 +375,17 @@ private:
                        svc->protocol == codec::ServiceProtocol::Protocol12 &&
                        svc->encrypt == codec::EncryptType::D2Key) {
                 postChannelSsoOk_.store(true, std::memory_order_relaxed);
+            }
+            if (cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Establish") {
+                earlyA2Authenticated_.store(loginResponseSent_.load(std::memory_order_relaxed) &&
+                    svc->protocol == codec::ServiceProtocol::Protocol12 &&
+                    svc->encrypt == codec::EncryptType::D2Key, std::memory_order_relaxed);
+            }
+            if (cmd == "trpc.o3.report.Report.SsoReport" && bodySpan.size() == 2 &&
+                bodySpan[0] == 0xaa && bodySpan[1] == 0x55) {
+                earlyReportAuthenticated_.store(loginResponseSent_.load(std::memory_order_relaxed) &&
+                    svc->protocol == codec::ServiceProtocol::Protocol12 &&
+                    svc->encrypt == codec::EncryptType::D2Key, std::memory_order_relaxed);
             }
             const auto replyEnc = svc->protocol == codec::ServiceProtocol::Protocol12
                                       ? codec::EncryptType::D2Key
@@ -361,6 +402,11 @@ private:
         } else if (cmd == "wtlogin.login") {
             handleWtLogin09(conn, seq, bodySpan);
         } else if (cmd == "trpc.msg.register_proxy.RegisterProxy.SsoInfoSync") {
+            if (earlyA2Enabled_.load(std::memory_order_relaxed) &&
+                (!earlyA2Completed_.load(std::memory_order_relaxed) ||
+                 !earlyReportCompleted_->load(std::memory_order_relaxed))) {
+                registerBeforeSecurityComplete_.store(true, std::memory_order_relaxed);
+            }
             ++infoSyncCount_;
             cv_.notify_all();
             if (closeFirstRegistration_.exchange(false, std::memory_order_relaxed)) {
@@ -481,9 +527,11 @@ private:
             conn->send(reinterpret_cast<const char*>(out.data()), out.size());
         } else if (subCmd == 0x12) {
             const int n = ++pollCount_;
+            const bool dropConfirmation = dropConfirmationPoll_.load(std::memory_order_relaxed);
+            if (dropConfirmation && n == 3) return;
             std::uint8_t status = 0x30;
             if (n == 2) status = 0x35;
-            else if (n >= 3) status = 0x00;
+            else if (n >= (dropConfirmation ? 4 : 3)) status = 0x00;
 
             codec::Writer body;
             body.u8(2);
@@ -572,6 +620,7 @@ private:
         pkt.raw(cipher);
         pkt.u8(3);
 
+        loginResponseSent_.store(true, std::memory_order_relaxed);
         auto out = buildSsoReplyFrame(seq, "wtlogin.login", 0, "", pkt.data(),
                                       codec::EncryptType::Empty, crypto::kZeroTeaKey, std::to_string(mockUin_));
         conn->send(reinterpret_cast<const char*>(out.data()), out.size());
@@ -594,6 +643,13 @@ private:
     std::atomic<bool> ignoreHeartbeatAlive_{false};
     std::atomic<std::uint64_t> ssoHeartbeatIntervalResp_{270};
     std::atomic<bool> mockChannelEnabled_{false};
+    std::atomic<bool> earlyA2Enabled_{false};
+    std::atomic<bool> earlyA2Authenticated_{false};
+    std::atomic<bool> earlyA2Completed_{false};
+    std::shared_ptr<std::atomic<bool>> earlyReportCompleted_{std::make_shared<std::atomic<bool>>(false)};
+    std::atomic<bool> earlyReportAuthenticated_{false};
+    std::atomic<bool> registerBeforeSecurityComplete_{false};
+    std::atomic<bool> loginResponseSent_{false};
     std::atomic<bool> requireSignKey_{false};
     std::atomic<bool> sentPreChannelReq_{false};
     std::atomic<bool> sentPostChannelReq_{false};
@@ -606,6 +662,7 @@ private:
     std::atomic<bool> closeFirstRegistration_{false};
     std::atomic<bool> validQrSign_{false};
     std::atomic<bool> validHeartbeatDevice_{false};
+    std::atomic<bool> dropConfirmationPoll_{false};
     std::atomic<int> pollCount_{0};
     std::atomic<int> infoSyncCount_{0};
     std::atomic<int> rejectedRegistrations_{0};
@@ -724,6 +781,8 @@ TEST_CASE("BotSession reconnects a placeholder session after transport closure",
         LoopbackMockServer server(loop);
         server.usePlaceholderUin();
         server.closeFirstRegistration();
+        // Keep the configured 1-second cadence while testing missed heartbeats.
+        server.setSsoHeartbeatInterval(0);
         server.start();
         session::BotSessionConfig cfg;
         cfg.transport.msf.host = "127.0.0.1";
@@ -798,6 +857,7 @@ TEST_CASE("BotSession reconnects a placeholder session after transport closure",
 }
 
 TEST_CASE("BotSession completes async QR login, registration, heartbeat and logout", "[session][integration]") {
+    const bool dropConfirmation = GENERATE(false, true);
     trantor::EventLoopThread thread("qqnt-session-test");
     thread.run();
     auto* loop = thread.getLoop();
@@ -805,6 +865,7 @@ TEST_CASE("BotSession completes async QR login, registration, heartbeat and logo
     {
         LoopbackMockServer server(loop);
         server.start();
+        if (dropConfirmation) server.dropFirstConfirmationPoll();
 
         session::BotSessionConfig cfg;
         cfg.transport.guid = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
@@ -817,7 +878,7 @@ TEST_CASE("BotSession completes async QR login, registration, heartbeat and logo
         cfg.qrLifetime = std::chrono::seconds{15};
         cfg.qrPollInterval = std::chrono::seconds{1};
         cfg.transport.heartbeatInterval = std::chrono::milliseconds{100};
-        // Keep poll fast via small interval? qrPollInterval is seconds; 1s is plenty fast.
+        cfg.transport.defaultRequestTimeout = std::chrono::seconds{1};
 
         std::mutex m;
         std::condition_variable cv;
@@ -863,12 +924,14 @@ TEST_CASE("BotSession completes async QR login, registration, heartbeat and logo
         REQUIRE(bot.uid() == "u_synthetic_10001");
         REQUIRE(bot.accountProfile().has_value());
         REQUIRE(bot.accountProfile()->nickname == "SukiTest");
-        REQUIRE(server.pollCount() == 3);
+        REQUIRE(server.pollCount() == (dropConfirmation ? 4 : 3));
         REQUIRE(server.infoSyncCount() == 1);
         REQUIRE(server.waitForSsoHeartbeat(3s));
         REQUIRE(server.ssoHeartbeatCount() >= 1);
 
         // Verify state progression included Authenticated BEFORE Online
+        REQUIRE(std::count(states.begin(), states.end(), session::QrLoginState::WaitingForScan) == 1);
+        REQUIRE(std::count(states.begin(), states.end(), session::QrLoginState::WaitingForConfirmation) == 1);
         auto authIt = std::find(states.begin(), states.end(), session::QrLoginState::Authenticated);
         auto onlIt = std::find(states.begin(), states.end(), session::QrLoginState::Online);
         REQUIRE(authIt != states.end());
@@ -885,6 +948,56 @@ TEST_CASE("BotSession completes async QR login, registration, heartbeat and logo
         server.stop();
     }
 
+    loop->quit();
+    thread.wait();
+}
+
+TEST_CASE("Rejected restored session can safely fall back to QR login", "[session][recovery]") {
+    trantor::EventLoopThread thread("fast-login-fallback");
+    thread.run();
+    auto* loop = thread.getLoop();
+    {
+        LoopbackMockServer server(loop);
+        server.setRegisterMessage("server denied");
+        server.start();
+        session::BotSessionConfig cfg;
+        cfg.transport.msf.host = "127.0.0.1";
+        cfg.transport.msf.port = server.msfPort();
+        cfg.transport.signUrl = "http://127.0.0.1:" + std::to_string(server.signPort()) + "/sign";
+        cfg.transport.profile.wtloginServerPublicKey.assign(
+            server.serverKeys().publicKeyUncompressed.begin(), server.serverKeys().publicKeyUncompressed.end());
+        cfg.qrLifetime = 15s;
+        cfg.qrPollInterval = 1s;
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool attemptedFallback = false;
+        bool gotQr = false;
+        session::BotSession bot(loop, cfg);
+        bot.setCallbacks({
+            .onQrCode = [&](std::vector<std::uint8_t> png, std::string) {
+                std::lock_guard lock(mutex);
+                gotQr = !png.empty();
+                cv.notify_all();
+            },
+            .onLoginResult = [&](bool ok, int, std::string) {
+                if (!ok && !attemptedFallback) {
+                    attemptedFallback = true;
+                    bot.logout([&] { bot.startQrLogin(); });
+                }
+            },
+        });
+        const std::array<std::uint8_t, 4> a2{1, 2, 3, 4};
+        const std::array<std::uint8_t, 4> d2{5, 6, 7, 8};
+        bot.startWithCredentials(10001, "u_synthetic_10001", a2, d2, server.issuedD2Key());
+        {
+            std::unique_lock lock(mutex);
+            REQUIRE(cv.wait_for(lock, 8s, [&] { return gotQr; }));
+        }
+        CHECK(attemptedFallback);
+        CHECK(bot.state() == session::QrLoginState::WaitingForScan);
+        bot.cancel();
+        server.stop();
+    }
     loop->quit();
     thread.wait();
 }
@@ -912,6 +1025,8 @@ TEST_CASE("BotSession gates Online on registration success and handles KickNT an
         bool loginSuccess = false;
         bool kicked = false;
         bool online = false;
+        std::string kickTitle;
+        std::string kickReason;
 
         session::BotSession bot(loop, cfg);
         bot.setCallbacks({
@@ -926,9 +1041,13 @@ TEST_CASE("BotSession gates Online on registration success and handles KickNT an
                 online = true;
                 cv.notify_all();
             },
-            .onOffline = [&](std::string reason, std::string, std::string) {
+            .onOffline = [&](std::string reason, std::string title, std::string message) {
                 std::lock_guard lock(m);
-                if (reason == "kicked") kicked = true;
+                if (reason == "kicked") {
+                    kicked = true;
+                    kickTitle = std::move(title);
+                    kickReason = std::move(message);
+                }
                 cv.notify_all();
             },
         });
@@ -965,6 +1084,8 @@ TEST_CASE("BotSession gates Online on registration success and handles KickNT an
         }
         REQUIRE_FALSE(bot.isOnline());
         REQUIRE(bot.state() == session::QrLoginState::Idle);
+        CHECK(kickTitle == "Notice");
+        CHECK(kickReason == "Logged in elsewhere");
 
         // Cancel during stalled sign request cleanly transitions to Cancelled
         server.setHangSign(true);
@@ -1099,6 +1220,44 @@ TEST_CASE("SsoHeartBeat server response interval adapts polling cadence",
         server.stop();
     }
 
+    loop->quit();
+    thread.wait();
+}
+
+TEST_CASE("The security handshake and its report wait for login tickets", "[session][channel]") {
+    trantor::EventLoopThread thread("early-security-request");
+    thread.run();
+    auto* loop = thread.getLoop();
+    {
+        LoopbackMockServer server(loop);
+        server.enableMockChannel(true);
+        server.enableEarlyA2();
+        server.start();
+        session::BotSessionConfig cfg;
+        cfg.transport.msf.host = "127.0.0.1";
+        cfg.transport.msf.port = server.msfPort();
+        cfg.transport.signUrl = "http://127.0.0.1:" + std::to_string(server.signPort()) + "/sign";
+        cfg.transport.profile.wtloginServerPublicKey.assign(
+            server.serverKeys().publicKeyUncompressed.begin(), server.serverKeys().publicKeyUncompressed.end());
+        cfg.qrLifetime = 15s;
+        cfg.qrPollInterval = 1s;
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool online = false;
+        session::BotSession bot(loop, cfg);
+        bot.setCallbacks({.onOnline = [&] { std::lock_guard lock(mutex); online = true; cv.notify_all(); }});
+        bot.startQrLogin();
+        {
+            std::unique_lock lock(mutex);
+            REQUIRE(cv.wait_for(lock, 10s, [&] { return online; }));
+        }
+        REQUIRE(server.waitForEarlyA2Completion(5s));
+        CHECK(server.earlyA2Authenticated());
+        CHECK(server.earlyReportAuthenticated());
+        CHECK_FALSE(server.registeredBeforeSecurityCompletion());
+        bot.logout();
+        server.stop();
+    }
     loop->quit();
     thread.wait();
 }

@@ -112,6 +112,32 @@ class WorkerIdentityTests(unittest.TestCase):
         self.assertEqual(result["channel_requests"], [{"id": 1}])
 
 
+class ChannelRequestIdentityTests(unittest.TestCase):
+    def test_old_completion_cannot_complete_new_worker_request_with_same_native_id(self):
+        worker = module.WorkerHandle("0" * 32)
+        first = mock.Mock()
+        first.poll.return_value = None
+        first.stdout.readline.return_value = json.dumps({"ok": True, "requests": [{"id": 1, "cmd": "test.old", "data": "00"}]})
+        worker.proc = first
+        worker.initialized = True
+        previous = worker._rpc_locked("POLL 0")["requests"][0]["id"]
+        worker.close_locked(remove_dir=False)
+        second = mock.Mock()
+        second.poll.return_value = None
+        second.stdout.readline.side_effect = [
+            json.dumps({"ok": True, "requests": [{"id": 1, "cmd": "test.new", "data": "00"}]}),
+            json.dumps({"ok": True, "requests": []}),
+        ]
+        worker.proc = second
+        worker.initialized = True
+        current = worker._rpc_locked("POLL 0")["requests"][0]["id"]
+        self.assertNotEqual(previous, current)
+        with self.assertRaisesRegex(RuntimeError, "unknown channel request"):
+            worker.complete(previous, True, "test.old", "00")
+        self.assertTrue(worker.complete(current, True, "test.new", "00")["ok"])
+        self.assertTrue(any(call.args[0].startswith("COMPLETE 1 ") for call in second.stdin.write.call_args_list))
+
+
 class ManagementConfigTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

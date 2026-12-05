@@ -35,6 +35,7 @@ enum class QrPollStatus {
     Expired,
     Cancelled,
     Rejected,
+    NoResponse,
 };
 
 enum class QrLoginError {

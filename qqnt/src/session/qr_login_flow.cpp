@@ -55,6 +55,7 @@ QrLoginFlow::completePoll(PollToken token, QrPollStatus status, TimePoint now) n
     if (now < pollIssuedAt_) return std::unexpected(QrLoginError::InvalidTime);
     inFlight_.reset();
     switch (status) {
+        case QrPollStatus::NoResponse:
         case QrPollStatus::WaitingForScan:
             // A delayed server observation must not undo a scan already seen.
             break;
