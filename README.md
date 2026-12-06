@@ -9,6 +9,7 @@
     <img src="https://img.shields.io/badge/C%2B%2B-23-00599C?style=flat-square&logo=cplusplus" alt="C++23" />
     <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20Docker-lightgrey?style=flat-square" alt="Platform" />
     <a href="https://discord.gg/bUs8cE58R"><img src="https://img.shields.io/badge/Discord-Community-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
+    <img src="https://img.shields.io/badge/QQ%E7%BE%A4-1138937540-12B7F5?style=flat-square" alt="QQ 交流群 1138937540" />
   </p>
 
   <p>
@@ -16,7 +17,8 @@
     <a href="qqnt/CONFIGURATION.md">配置文档</a> ·
     <a href="webui/README.md">WebUI 控制台</a> ·
     <a href="https://github.com/xiaojiang233/DeepSuki-QSign">DeepSuki-QSign</a> ·
-    <a href="https://linux.do">Linux DO</a>
+    <a href="https://linux.do">Linux DO</a> ·
+    QQ 交流群：<code>1138937540</code>
   </p>
 </div>
 
