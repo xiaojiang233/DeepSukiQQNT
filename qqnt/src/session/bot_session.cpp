@@ -24,7 +24,9 @@ namespace {
 
 bool isSecurityKeyEstablishment(std::string_view command) {
     return command == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Establish" ||
-           command == "trpc.o3.ecdh_access.EcdhAccess.SsoEstablishShareKey";
+           command == "trpc.o3.ecdh_access.EcdhAccess.SsoEstablishShareKey" ||
+           command == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureAccess" ||
+           command == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Access";
 }
 
 void cleanseBytes(std::vector<std::uint8_t>& v) noexcept {
@@ -103,6 +105,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
     std::unordered_set<std::uint64_t> activeChannelRequestIds;
     std::vector<sign::SecurityChannelRequest> deferredAuthenticatedChannelRequests;
     bool registerWaitingForChannel{false};
+    bool registerTriggeredByUser{false};
     bool reconnecting{false};
     std::atomic<bool> reconnectingAtomic{false};
     bool hasReconnectTimer{false};
@@ -391,7 +394,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         }
         const std::weak_ptr<Impl> weak = shared_from_this();
         transport->updateSecurityChannelSession(
-            std::move(uinOverride), std::chrono::milliseconds{25},
+            std::move(uinOverride), std::chrono::milliseconds{100},
             [weak, gen, onDone = std::forward<Fn>(onDone)](
                 std::expected<sign::SecurityChannelBatch, std::string> batch) mutable {
                 auto self = weak.lock();
@@ -586,6 +589,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         activeChannelRequestIds.clear();
         deferredAuthenticatedChannelRequests.clear();
         channelSupported = true;
+        registerTriggeredByUser = true;
         const std::uint64_t gen = ++generation;
         loginStartPending = gen;
         ensureTransport();
@@ -994,6 +998,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         activeChannelRequestIds.clear();
         deferredAuthenticatedChannelRequests.clear();
         channelSupported = true;
+        registerTriggeredByUser = false;
 
         if (!store.replaceCoreTickets(a2, d2, d2Key)) {
             if (callbacks.onLoginResult) {
@@ -1065,7 +1070,8 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
         registerWaitingForChannel = false;
         msf::SsoRequestOptions opts;
         opts.command = "trpc.msg.register_proxy.RegisterProxy.SsoInfoSync";
-        opts.payload = protocol::buildSsoInfoSyncRequest(config.transport.profile, store.device());
+        opts.payload = protocol::buildSsoInfoSyncRequest(
+            config.transport.profile, store.device(), 0, registerTriggeredByUser && !reconnecting);
         opts.protocol = codec::ServiceProtocol::Protocol12;
         opts.encrypt = codec::EncryptType::D2Key;
 
@@ -1135,6 +1141,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
                 if (!self->flow.registrationSucceeded()) {
                     return;
                 }
+                self->registerTriggeredByUser = false;
                 self->stopReconnect();
                 self->notifyState(prev);
                 self->startSsoHeartbeat(gen);
@@ -1171,6 +1178,7 @@ struct BotSession::Impl : std::enable_shared_from_this<BotSession::Impl> {
     void startSsoHeartbeat(std::uint64_t gen) {
         stopSsoHeartbeat();
         startChannelPoll(gen);
+        if (!config.transport.profile.usesSsoHeartbeat) return;
         sendSsoHeartbeatOnce();
         if (config.ssoHeartbeatInterval.count() <= 0) {
             return;

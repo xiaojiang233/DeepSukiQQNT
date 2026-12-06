@@ -66,7 +66,8 @@ std::vector<std::uint8_t> buildInputStatusOidb(std::string_view uid, std::uint32
 std::vector<std::uint8_t> buildSsoInfoSyncRequest(
     const platform::ClientProfile& profile,
     const session::DeviceIdentity& device,
-    std::uint32_t reqRandom = 0);
+    std::uint32_t reqRandom = 0,
+    bool userTriggered = false);
 std::expected<SsoInfoSyncResult, std::string> parseSsoInfoSyncResponse(
     std::span<const std::uint8_t> payload);
 

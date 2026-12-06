@@ -1,54 +1,66 @@
-# DeepSuki QQNT WebUI（开发中）
+# DeepSuki QQNT WebUI
 
-独立管理服务：React + TypeScript 前端，Python/aiohttp 后端，SQLite 持久化消息。支持单管理员登录、QQNT 和 qsign 状态与部分配置、好友/群列表、消息的文字及图片收发，以及 QQ 空间相册和图文说说。消息事件从 OneBot 正向 WebSocket `/event` 获取，可手动同步部分近期历史；历史覆盖范围受 QQNT 接口限制，断线期间不会自动补齐。图片预览只接受 QQNT 指定的媒体域名和本地发送的图片，并尝试缓存到数据库。当前账号、好友、群和消息发送者的头像由 WebUI 向 QQ 头像服务代理，只允许本账号已经出现过的号码。QQNT 管理接口可请求开始扫码登录。QQ 空间图文发布及部分相册写操作仍需实机验证。
+独立单管理员 Web 控制台，基于 **React + TypeScript**、**Python `aiohttp`** 与 **SQLite** 构建，用于登录运维、会话消息收发、端点与签名配置管理及实时日志浏览。
 
-需要 Python 3.10+；从源码构建前端还需要 Node.js 和 npm。QQNT 的 HTTP 与正向 WebSocket 端点必须可从 WebUI 服务访问。OneBot 配置建议使用同一个 `http_ws` 端点，并设置 access token。
+## 功能概览
 
-如果 HTTP 和正向 WebSocket 使用不同端口，设置 `DEEPSUKI_ONEBOT_WS_URL`，例如 `ws://127.0.0.1:6700/event`；否则默认在 HTTP 地址的同一端口连接 `/event`。WebSocket 和 HTTP 使用相同的 `DEEPSUKI_ONEBOT_TOKEN`，请为相应端点配置相同令牌。
+- **单管理员认证与高亮密码提示**：仅使用独立管理员密码登录（支持 CSRF 保护）；每次启动时后端或启动器会在控制台通过高对比度横幅直接显示访问地址、管理员密码与保存路径。
+- **QQ 登录与签名协同**：通过 QQNT 管理接口查询状态与二维码；在开始扫码前自动检测当前 `sign_url` 是否可用，异常时提示跳转到「签名服务」页面排查。
+- **会话消息与媒体缓存**：通过 OneBot 正向 WebSocket `/event` 实时收取消息，支持近期历史手动同步、图文发送、白名单媒体代理缓存与联系人头像代理。
+- **在线配置与热控制**：支持编辑 OneBot 端点、`post_format`、心跳参数、签名地址与 API Key（保存后重启 QQNT 生效，保留原设备 ID），以及即时生效的 `#suki` 系统指令开关。
+- **好友 / 群 / QQ 空间 / 日志**：支持通讯录检索、QQ 空间说说与相册操作面板，以及聚合 QQNT、WebUI 与签名部署事件的纯文本筛选日志页。
 
-发布 ZIP 包含已构建的 `dist/`，解压后安装 Python 依赖即可运行；从源码启动时先执行 `npm ci` 和 `npm run build`。
+## 快速开始
 
-```powershell
-cd webui
-python -m pip install -r requirements.txt
-$env:DEEPSUKI_WEBUI_PASSWORD = "至少十二字符的管理员密码"
-$env:DEEPSUKI_ONEBOT_URL = "http://127.0.0.1:5700"
-$env:DEEPSUKI_ONEBOT_TOKEN = "OneBot 访问令牌"
-python server.py
-```
+### 1. Docker 全栈部署（推荐）
 
-默认只监听 `127.0.0.1:6099`，签名健康检查地址为 `http://127.0.0.1:18080`，可用 `DEEPSUKI_QSIGN_URL` 修改。消息数据库默认为 `webui/data/messages.sqlite3`，可用 `DEEPSUKI_WEBUI_DATA` 指定数据目录。数据库包含消息正文，应保护目录和备份。
+在仓库根目录直接执行 `scripts/compose_up.py` 自动拉起 `qsign`、`qqnt` 与 `webui` 并生成 `.env.stack`。
 
-WebUI 使用独立版本号和 `webui-v<版本>` 标签；`.github/workflows/webui-release.yml` 构建前端、测试后端并发布 `deepsuki-qqnt-webui.zip` 与 SHA-256 校验文件。它不会替换 QQNT 主程序的发布标签。需要同时部署本仓库的 qsign、QQNT 和 WebUI 时，优先使用仓库根目录 README 中的 `scripts/compose_up.py`，它会自动关联服务并生成独立令牌。
-
-如需查看 QQNT 已生成的二维码，可将 `DEEPSUKI_QQNT_QR_FILE` 指向其 PNG 文件；容器部署需将该文件所在目录以只读方式挂载到 WebUI 容器。
-
-qsign 可设置独立的 `DEEPSUKI_QSIGN_MANAGEMENT_TOKEN` 开启管理 API；WebUI 设置同名环境变量后可查看 worker 数量、运行时就绪状态，并管理最大 worker 数量和空闲回收时间。配置重启签名服务后生效。该令牌与 `DEEPSUKI_QSIGN_API_TOKEN` 不同。
-
-在原生 Windows x64 上运行 WebUI、且 `DEEPSUKI_QSIGN_URL` 为 `http://127.0.0.1:18080` 时，签名服务页面可一键下载、校验并启动本机 DeepSuki-QSign。首次启动还会下载并校验腾讯官方 QQ 运行时（约 319 MiB），安装目录和日志位于 WebUI 数据目录中的 `qsign-app/`、`qsign-runtime/` 和 `qsign-install.log`。浏览器仅显示进度；签名服务需要由 QQNT 实际访问，因此请在签名服务页面核对 `qq.sign_url`，并为 Windows 原生签名运行时使用对应的 `windows-latest` 平台。已有启动参数 `--sign-url` 优先于配置文件，修改地址后需按部署方式重启 QQNT。自动部署不修改 QQNT 的设备标识、平台或签名地址。
-
-自动部署会复用配置的签名管理令牌；没有配置时会生成独立令牌并保存在 WebUI 数据目录的 `qsign-management.token`，以便重启 WebUI 后继续管理。请保护该目录，不要公开或提交令牌。签名 API Key 若要启用，须在运行 WebUI 前设置 `DEEPSUKI_QSIGN_API_TOKEN`，并在 QQNT 端使用相同的值。
-
-首次部署成功后，之后每次启动 WebUI 都会检查本机签名服务；没有运行时会直接启动已安装的 DeepSuki-QSign，不会重复下载服务包，也不会重新校验或解压。只有可执行文件已安装但运行时缺失、且没有缓存的官方 QQ 安装包时，才会保持空闲并提示到签名服务页面手动部署，避免每次启动都重复下载几百 MiB。自动启动的 QSign 输出写入 WebUI 数据目录的 `qsign-install.log`。
-
-下载 DeepSuki-QSign 时会并行测速 GitHub 官方地址和第三方镜像，优先使用测得较快的线路；镜像会看到下载请求及来源 IP，但不会收到 QQ 号、签名请求或令牌。下载的服务包和腾讯官方 QQ 安装包都必须通过固定 SHA-256 校验。服务器支持分段请求时使用四路并行下载，否则自动回退到单连接；下载进度显示在签名服务页面。已校验的 QQ 安装包缓存在 WebUI 数据目录中，避免重复下载。
-
-签名服务页面在 QQ 未登录或离线时仍可访问，方便先启动签名服务再扫码；访问管理页面仍需要 WebUI 管理员登录。
-
-登录页会根据 QQNT 当前生效的签名地址检查服务；确认服务不可达或异常时暂不请求二维码，并提供前往签名服务页面的入口。若 WebUI 与 QQNT 不在同一网络命名空间、管理接口版本较旧或签名服务不提供 `/healthz`，页面会提示无法确认，不把这种情况误判为服务不存在。
-
-WebUI 在 Docker 容器中、Linux 或 ARM64 上运行时，页面会给出手动部署入口，不会尝试修改宿主机或容器引擎。Linux x86-64 可使用 DeepSuki-QSign 的独立 Linux 发布包、Docker，或本仓库的完整 Compose 部署；ARM64 请使用外部签名服务。签名请求包含 QQ 号、设备标识和待签名的协议内容，使用他人服务时这些数据会到达对方机器，Key 不加密请求内容。
-
-QQNT 可设置独立的 `DEEPSUKI_QQNT_MANAGEMENT_TOKEN`（至少 16 个不含空格的 ASCII 字符）启用管理监听器，默认监听 `127.0.0.1:6098`。WebUI 设置同一管理令牌和 `DEEPSUKI_QQNT_MANAGEMENT_URL` 后，可以读取和编辑 OneBot 端点、消息格式、心跳、反向重连及自身消息上报，读取登录状态与二维码，并在登录空闲或失败时请求开始扫码。「签名服务」页面的「QQNT 签名连接」负责签名地址和 Key；「网络配置」只编辑 OneBot 端点。配置保存后需要重启 QQNT；设备标识与未修改的令牌保留。该令牌独立于 OneBot 令牌；启动参数 `--sign-url` 仍优先于配置文件。
-
-使用独立 Compose 容器时，默认仅发布到宿主机回环的 OneBot/qsign 端口无法通过 `host.docker.internal` 自动访问，QQNT 管理端口也不会发布到宿主机；应把 WebUI 容器接入受信任的 QQNT Compose 网络，并使用网络中的服务名及相应端口。签名与管理端口不要暴露到不受信任的网络。
-
-如果使用仓库根目录默认的 QQNT Compose 项目，先在根目录启动 QQNT/qsign，然后设置上述令牌环境变量，在 `webui/` 中使用：
+如果已在根目录手动运行 `qqnt` + `qsign`，只需单独加入同一个受信任 Compose 网络（设置好对应令牌后在 `webui/` 目录执行）：
 
 ```sh
 docker compose -f compose.yaml -f compose.qqnt-network.yaml up -d --build
 ```
 
-WebUI 默认只发布到宿主机 `127.0.0.1:6099`。该组合假设 QQNT 的 HTTP+WS 端点在容器内部监听 `0.0.0.0:5700`，并已设置 OneBot 令牌。QQNT 的管理服务需要对应的管理令牌；修改配置后需重启相应服务。
+### 2. 从源码本地启动
 
-不要将密码或令牌提交到 Git。局域网访问须自行配置受信任的 HTTPS 反向代理，并设置 `DEEPSUKI_WEBUI_SECURE_COOKIE=1`；部署前还需完善账户恢复、反向代理限制和持久化安全策略。
+要求 **Python 3.10+** 与 **Node.js 22+**（发行 ZIP 已预置编译后的 `dist/`，免除 Node 环境）：
+
+```sh
+cd webui
+npm ci && npm run build
+python -m pip install -r requirements.txt
+```
+
+```powershell
+$env:DEEPSUKI_WEBUI_PASSWORD = "至少12个字符的管理员密码"
+$env:DEEPSUKI_ONEBOT_URL = "http://127.0.0.1:5700"
+$env:DEEPSUKI_ONEBOT_TOKEN = "与 QQNT 端点一致的 access_token"
+python server.py
+```
+
+## 环境变量
+
+| 变量名 | 默认值 | 说明 |
+| --- | --- | --- |
+| `DEEPSUKI_WEBUI_PASSWORD` | 必填（>= 12 字符） | WebUI 管理员密码 |
+| `DEEPSUKI_WEBUI_HOST` | `127.0.0.1` | HTTP 监听地址（容器内为 `0.0.0.0`） |
+| `DEEPSUKI_WEBUI_PORT` | `6099` | HTTP 监听端口 |
+| `DEEPSUKI_WEBUI_DATA` | `webui/data` | SQLite 数据库 `messages.sqlite3` 与安装状态目录 |
+| `DEEPSUKI_WEBUI_SECURE_COOKIE` | `0` | 设为 `1` 时仅在 HTTPS 下发送认证 Cookie |
+| `DEEPSUKI_WEBUI_QUIET_BANNER` | `0` | 设为 `1` 时不在 `server.py` 重复打印启动登录横幅 |
+| `DEEPSUKI_ONEBOT_URL` | `http://127.0.0.1:5700` | QQNT OneBot HTTP 基地址 |
+| `DEEPSUKI_ONEBOT_WS_URL` | 随 HTTP 地址推导 `/event` | 仅当 HTTP 与正向 WS 端口分离时显式配置 |
+| `DEEPSUKI_ONEBOT_TOKEN` | 空 | OneBot HTTP 与 WS 访问令牌 |
+| `DEEPSUKI_QQNT_MANAGEMENT_URL` | 空 | QQNT 管理监听器地址（例如 `http://127.0.0.1:6098`） |
+| `DEEPSUKI_QQNT_MANAGEMENT_TOKEN` | 空 | QQNT 管理令牌（至少 16 位可见 ASCII，独立于 OneBot 令牌） |
+| `DEEPSUKI_QQNT_QR_FILE` | 空 | 未启用管理接口时只读展示的二维码 PNG 路径 |
+| `DEEPSUKI_QSIGN_URL` | `http://127.0.0.1:18080` | 签名服务健康检查与管理基地址 |
+| `DEEPSUKI_QSIGN_MANAGEMENT_TOKEN` | 空 | 签名服务管理令牌（独立于签名 API Key） |
+| `CLICOLOR_FORCE` / `NO_COLOR` | 随环境 | 控制控制台彩色输出（Docker 默认开启，管道与日志页保持纯文本） |
+
+## 补充说明
+
+- **Windows x64 签名部署**：当运行于原生 Windows x64 且 `DEEPSUKI_QSIGN_URL` 指向本机回环时，「签名服务」页面支持一键下载、校验与托管启动已固定校验值的 `DeepSuki-QSign v0.1.2`（`9.9.38-55173`），并在后续启动 WebUI 时自动拉起已安装服务。Linux / Docker / ARM64 环境不修改宿主机，仅提供手动引导。
+- **独立发布**：WebUI 单独使用 `webui-v<版本>` 标签和 `.github/workflows/webui-release.yml` 构建 `deepsuki-qqnt-webui.zip`。
+- **安全边界**：`messages.sqlite3`、密码及各令牌均属敏感数据；对外开放控制台前请配置可信 HTTPS 反向代理并启用 `DEEPSUKI_WEBUI_SECURE_COOKIE=1`。

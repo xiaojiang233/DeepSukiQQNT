@@ -1,4 +1,5 @@
 #include "deepsuki/qqnt/runtime/bot_client.hpp"
+#include "deepsuki/qqnt/logging/console_logger.hpp"
 #include "deepsuki/qqnt/runtime/media_pipeline.hpp"
 #include "deepsuki/qqnt/version.hpp"
 
@@ -1996,7 +1997,7 @@ void BotClient::resolveImageDownloadUrl(
     }
     const std::string selfUid = impl_->session->uid();
     if (!isGroup && selfUid.empty()) {
-        std::cerr << "[image] download url failed: self uid is empty\n";
+        logging::console().warn("image", "download url failed: self uid is empty");
         if (callback) callback({});
         return;
     }
@@ -2026,16 +2027,16 @@ void BotClient::resolveImageDownloadUrl(
                 return;
             }
             if (!res.has_value()) {
-                std::cerr << "[image] download url failed: " << res.error() << "\n";
+                logging::console().warn("image", "download url failed: " + res.error());
                 callback({});
                 return;
             }
             if (res->url.empty()) {
-                std::cerr << "[image] download url missing\n";
+                logging::console().warn("image", "download url missing");
                 callback({});
                 return;
             }
-            std::cerr << "[image] download url ready\n";
+            logging::console().success("image", "download url ready");
             callback(std::move(res->url));
         });
 }

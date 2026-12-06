@@ -3,9 +3,9 @@ name: deepsuki
 services:
   qsign:
     build:
-      context: .
-      dockerfile: deploy/qsign/Dockerfile
-    image: deepsuki-qsign:3.2.35-54395
+      context: "${DEEPSUKI_QSIGN_SOURCE:-../DeepSuki-QSign}"
+      dockerfile: docker/Dockerfile
+    image: deepsuki-qsign:3.2.36-55173
     container_name: deepsuki-qsign
     restart: unless-stopped
     init: true
@@ -17,6 +17,7 @@ services:
     environment:
       DEEPSUKI_QSIGN_API_TOKEN: "${DEEPSUKI_QSIGN_API_TOKEN:-}"
       DEEPSUKI_QSIGN_MANAGEMENT_TOKEN: "${DEEPSUKI_QSIGN_MANAGEMENT_TOKEN:-}"
+      DEEPSUKI_QQ_RUNTIME_MIRROR: "${DEEPSUKI_QQ_RUNTIME_MIRROR:-0}"
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
       - qsign-app:/opt/deepsuki-qsign/app

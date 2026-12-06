@@ -44,7 +44,7 @@ def stage_webui() -> None:
         fail("webui/dist is missing; run npm run build in webui first")
     webui = STAGE / "webui"
     webui.mkdir(parents=True, exist_ok=True)
-    for name in ("server.py", "qsign_install.py", "qsign_download.py", "requirements.txt"):
+    for name in ("server.py", "console_log.py", "qsign_install.py", "qsign_download.py", "requirements.txt"):
         source = ROOT / "webui" / name
         if not source.is_file():
             fail(f"missing webui/{name}")

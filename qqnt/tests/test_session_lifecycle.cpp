@@ -138,7 +138,10 @@ public:
                         const auto reqId = request.value<std::uint64_t>("id", 0);
                         const bool ok = request.value("ok", false);
                         if (reqId == 101 && ok) preChannelCompleted_.store(true, std::memory_order_relaxed);
-                        if (reqId == 102 && ok) postChannelCompleted_.store(true, std::memory_order_relaxed);
+                        if (reqId == 102 && ok) {
+                            body = R"({"ok":true,"requests":[{"id":105,"cmd":"trpc.o3.ecdh_access.EcdhAccess.SsoSecureAccess","data":"0506"}]})";
+                        }
+                        if (reqId == 105 && ok) postChannelCompleted_.store(true, std::memory_order_relaxed);
                         if (reqId == 103 && ok) earlyA2Completed_.store(true, std::memory_order_relaxed);
                         if (reqId == 104 && ok) {
                             auto reply = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
@@ -366,7 +369,8 @@ private:
         }
         if (cmd == "trpc.o3.report.Report.SsoReport" ||
             cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoEstablishShareKey" ||
-            cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Establish") {
+            cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureA2Establish" ||
+            cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoSecureAccess") {
             if (cmd == "trpc.o3.report.Report.SsoReport" &&
                 svc->protocol == codec::ServiceProtocol::Protocol13 &&
                 svc->encrypt == codec::EncryptType::Empty) {
@@ -402,9 +406,12 @@ private:
         } else if (cmd == "wtlogin.login") {
             handleWtLogin09(conn, seq, bodySpan);
         } else if (cmd == "trpc.msg.register_proxy.RegisterProxy.SsoInfoSync") {
-            if (earlyA2Enabled_.load(std::memory_order_relaxed) &&
+            const bool earlyPending = earlyA2Enabled_.load(std::memory_order_relaxed) &&
                 (!earlyA2Completed_.load(std::memory_order_relaxed) ||
-                 !earlyReportCompleted_->load(std::memory_order_relaxed))) {
+                 !earlyReportCompleted_->load(std::memory_order_relaxed));
+            const bool secureAccessPending = sentPostChannelReq_.load(std::memory_order_relaxed) &&
+                !postChannelCompleted_.load(std::memory_order_relaxed);
+            if (earlyPending || secureAccessPending) {
                 registerBeforeSecurityComplete_.store(true, std::memory_order_relaxed);
             }
             ++infoSyncCount_;
@@ -458,6 +465,7 @@ private:
         auto cipher = wtPacket.subspan(75, wtPacket.size() - 76);
         auto plain = crypto::teaDecrypt(cipher, *share);
         REQUIRE(plain.size() > 23);
+        const std::int32_t reqAppId = static_cast<std::int32_t>(codec::loadBe32(plain.data() + 3));
         const std::uint16_t subCmd = codec::loadBe16(plain.data() + 21);
 
         auto wrapCode2dReply = [&](std::span<const std::uint8_t> body) {
@@ -510,7 +518,7 @@ private:
             body.u16(0x31);
             while (body.size() < 43) body.u8(0);
             body.u16(0);
-            body.i32(1600001604);
+            body.i32(reqAppId);
             body.u8(0);
             const std::array<std::uint8_t, 4> sig{9, 8, 7, 6};
             body.u16(static_cast<std::uint16_t>(sig.size()));
@@ -539,7 +547,7 @@ private:
             body.u16(0x12);
             while (body.size() < 43) body.u8(0);
             body.u16(0);
-            body.i32(1600001604);
+            body.i32(reqAppId);
             body.u8(status);
             if (status == 0x00) {
                 body.i64(mockUin_);
@@ -737,6 +745,55 @@ TEST_CASE("system service protobuf codecs and extended login session import", "[
     REQUIRE(failure->errorInfo->message == "Msg");
 }
 
+TEST_CASE("55173 SsoInfoSync encodes user and automatic registration", "[protocol][session]") {
+    const bool userTriggered = GENERATE(false, true);
+    session::DeviceIdentity device;
+    const auto request = protocol::buildSsoInfoSyncRequest(
+        platform::ClientProfile::linuxLatest(), device, 42, userTriggered);
+    codec::ProtoReader root(request);
+    std::uint32_t field = 0, wire = 0, syncFlag = 0;
+    std::span<const std::uint8_t> registerInfo;
+    while (root.nextField(field, wire)) {
+        if (field == 1) {
+            REQUIRE(wire == 0);
+            REQUIRE(root.readU32(syncFlag));
+        } else if (field == 9) {
+            REQUIRE(wire == 2);
+            REQUIRE(root.readBytes(registerInfo));
+        } else {
+            REQUIRE(root.skipField(wire));
+        }
+    }
+    REQUIRE(root.done());
+    CHECK(syncFlag == 1759);
+    REQUIRE_FALSE(registerInfo.empty());
+
+    codec::ProtoReader reg(registerInfo);
+    std::array<std::int64_t, 19> values;
+    values.fill(-1);
+    std::span<const std::uint8_t> silentInfo;
+    while (reg.nextField(field, wire)) {
+        if (wire == 0 && field < values.size()) {
+            std::uint32_t value = 0;
+            REQUIRE(reg.readU32(value));
+            values[field] = value;
+        } else if (field == 14) {
+            REQUIRE(wire == 2);
+            REQUIRE(reg.readBytes(silentInfo));
+        } else {
+            REQUIRE(reg.skipField(wire));
+        }
+    }
+    REQUIRE(reg.done());
+    CHECK(values[4] == (userTriggered ? 0 : 1));
+    CHECK(values[9] == (userTriggered ? 1 : 0));
+    CHECK(values[16] == 0);
+    CHECK(values[17] == 0);
+    CHECK(values[18] == 0);
+    const std::array<std::uint8_t, 4> silentDefaults{8, 0, 16, 0};
+    CHECK(std::ranges::equal(silentInfo, silentDefaults));
+}
+
 TEST_CASE("SSO connection times out when a proxy never responds", "[session][reconnect]") {
     trantor::EventLoopThread thread("qqnt-connect-timeout-test");
     thread.run();
@@ -856,7 +913,7 @@ TEST_CASE("BotSession reconnects a placeholder session after transport closure",
     thread.wait();
 }
 
-TEST_CASE("BotSession completes async QR login, registration, heartbeat and logout", "[session][integration]") {
+TEST_CASE("Linux profile completes QR login and uses Heartbeat.Alive through logout", "[session][integration]") {
     const bool dropConfirmation = GENERATE(false, true);
     trantor::EventLoopThread thread("qqnt-session-test");
     thread.run();
@@ -869,6 +926,7 @@ TEST_CASE("BotSession completes async QR login, registration, heartbeat and logo
 
         session::BotSessionConfig cfg;
         cfg.transport.guid = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+        cfg.transport.profile = platform::ClientProfile::linuxLatest();
         cfg.transport.msf.host = "127.0.0.1";
         cfg.transport.msf.port = server.msfPort();
         cfg.transport.signUrl = "http://127.0.0.1:" + std::to_string(server.signPort()) + "/sign";
@@ -926,8 +984,6 @@ TEST_CASE("BotSession completes async QR login, registration, heartbeat and logo
         REQUIRE(bot.accountProfile()->nickname == "SukiTest");
         REQUIRE(server.pollCount() == (dropConfirmation ? 4 : 3));
         REQUIRE(server.infoSyncCount() == 1);
-        REQUIRE(server.waitForSsoHeartbeat(3s));
-        REQUIRE(server.ssoHeartbeatCount() >= 1);
 
         // Verify state progression included Authenticated BEFORE Online
         REQUIRE(std::count(states.begin(), states.end(), session::QrLoginState::WaitingForScan) == 1);
@@ -945,6 +1001,7 @@ TEST_CASE("BotSession completes async QR login, registration, heartbeat and logo
         }
         REQUIRE_FALSE(bot.isOnline());
         REQUIRE(server.unregisterCount() == 1);
+        REQUIRE(server.ssoHeartbeatCount() == 0);
         server.stop();
     }
 
@@ -1324,6 +1381,7 @@ TEST_CASE("SecurityChannelProxy relays pre-login and post-login O3 requests and 
         CHECK(server.postChannelUinMatched());
         CHECK(server.preChannelCompleted());
         CHECK(server.postChannelCompleted());
+        CHECK_FALSE(server.registeredBeforeSecurityCompletion());
         {
             std::lock_guard lock(m);
             CHECK(std::any_of(diagnostics.begin(), diagnostics.end(), [](const std::string& message) {

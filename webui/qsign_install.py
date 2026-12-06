@@ -18,21 +18,23 @@ import zipfile
 from aiohttp import ClientSession, ClientTimeout
 from qsign_download import download
 
-VERSION = "v0.1.1"
-RELEASE_URL = "https://github.com/xiaojiang233/DeepSuki-QSign/releases/download/v0.1.1/DeepSuki-QSign-windows-x64.zip"
-RELEASE_SHA256 = "95ca936aadb4c7fb2f3882d6e7e2a4161944db46bbf7602a98d402ccec813196"
-RELEASE_SIZE = 10265555
+VERSION = "v0.1.2"
+RELEASE_QQ_VERSION = "9.9.38-55173"
+REQUIRED_QQ_VERSION = "9.9.38-55173"
+RELEASE_URL = "https://github.com/xiaojiang233/DeepSuki-QSign/releases/download/v0.1.2/DeepSuki-QSign-windows-x64.zip"
+RELEASE_SHA256 = "286466319d066ca031e88241baa92d9c13f20917845f0c537b5474aaf4098a50"
+RELEASE_SIZE = 10368051
 RELEASE_MIRRORS = [("GitHub 官方", RELEASE_URL),
                    ("GHFast 镜像", "https://ghfast.top/" + RELEASE_URL),
                    ("GHProxy 镜像", "https://ghproxy.net/" + RELEASE_URL),
                    ("GH-Proxy 镜像", "https://gh-proxy.com/" + RELEASE_URL)]
-QQ_INSTALLER_URL = "https://qqdl.gtimg.cn/qqfile/QQNT/9.9.37/beta/a2ca1b61/QQ9.9.37.54395_x64.exe"
-QQ_INSTALLER_SHA256 = "5cd7c13e36b391f88b2ad272fa870d74f476135b64244844ec0ad7ac7b411b48"
+QQ_INSTALLER_URL = "https://qqdl.gtimg.cn/qqfile/QQNT/9.9.38/beta/8742bdc3/QQ9.9.38.55173_x64.exe"
+QQ_INSTALLER_SHA256 = "210da461038eed54d757084d74cc9bee4a2f04ca4fbecab91d332b0b3b627e45"
 MAX_DOWNLOAD = 32 * 1024 * 1024
 MAX_UNPACKED = 128 * 1024 * 1024
-QQ_INSTALLER_SIZE = 334442672
+QQ_INSTALLER_SIZE = 334427312
 STARTUP_ATTEMPTS = 450
-RUNTIME_WRAPPER = (Path("qsign-runtime") / "runtime" / "9.9.37-54395"
+RUNTIME_WRAPPER = (Path("qsign-runtime") / "runtime" / RELEASE_QQ_VERSION
                    / "resources" / "app" / "wrapper.node")
 
 
@@ -47,6 +49,12 @@ def capability(url: str) -> dict:
             return {"supported": False, "reason": "自动安装要求 WebUI 的签名服务地址为本机 127.0.0.1:18080。"}
     except ValueError:
         return {"supported": False, "reason": "签名服务地址无效。"}
+    if RELEASE_QQ_VERSION != REQUIRED_QQ_VERSION:
+        return {
+            "supported": False,
+            "reason": f"已校验的 {VERSION} 发布包对应 QQ {RELEASE_QQ_VERSION}。"
+                      f"请手动启动适配 QQ {REQUIRED_QQ_VERSION} 的 DeepSuki-QSign。",
+        }
     return {"supported": True, "reason": "安装在 WebUI 所在的 Windows 电脑上。"}
 
 

@@ -48,6 +48,7 @@ add_library(deepsuki_qqnt STATIC
     src/protocol/long_msg.cpp
     src/protocol/qzone.cpp
     src/management/config.cpp
+    src/logging/console_logger.cpp
     src/runtime/bot_client.cpp
     src/runtime/media_pipeline.cpp
     src/onebot11/cq_codec.cpp
@@ -128,6 +129,7 @@ if(DEEPSUKI_QQNT_BUILD_TESTS)
     find_package(Catch2 3 CONFIG REQUIRED)
     add_executable(deepsuki_qqnt_tests
         tests/test_crypto.cpp
+        tests/test_console_logger.cpp
         tests/test_codec.cpp
         tests/test_credentials.cpp
         tests/test_extensions_milky_native.cpp

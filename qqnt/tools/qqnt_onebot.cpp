@@ -1,3 +1,4 @@
+#include "deepsuki/qqnt/logging/console_logger.hpp"
 #include "deepsuki/qqnt/logging/event_log.hpp"
 #include "deepsuki/qqnt/onebot11/cq_codec.hpp"
 #include "deepsuki/qqnt/onebot11/config.hpp"
@@ -79,32 +80,15 @@ BOOL WINAPI consoleCtrlHandler(DWORD ctrlType) {
             return FALSE;
     }
 }
-
-bool initConsoleOutput() {
-    SetConsoleOutputCP(CP_UTF8);
-    SetConsoleCP(CP_UTF8);
-    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (hOut == INVALID_HANDLE_VALUE) {
-        return false;
-    }
-    DWORD mode = 0;
-    if (!GetConsoleMode(hOut, &mode)) {
-        return false;
-    }
-#ifdef ENABLE_VIRTUAL_TERMINAL_PROCESSING
-    SetConsoleMode(hOut, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-#endif
-    return true;
-}
 #else
 void posixSignalHandler(int) {
     requestStop(0);
 }
+#endif
 
 bool initConsoleOutput() {
-    return ::isatty(STDOUT_FILENO) != 0;
+    return logging::console().initConsole();
 }
-#endif
 
 std::string sanitizeForLog(std::string_view input, std::size_t maxLen = 120) {
     std::string out;
@@ -410,7 +394,7 @@ bool parseArgs(int argc, char** argv, ServerCliOptions& opt) {
     if (!opt.configPath.empty()) {
         std::string err;
         if (!applyConfigJson(opt.configPath, opt, err)) {
-            std::cerr << "[config] " << err << "\n";
+            logging::console().error("config", err);
             return false;
         }
     }
@@ -421,12 +405,12 @@ bool parseArgs(int argc, char** argv, ServerCliOptions& opt) {
             arg == "--share-port" || arg == "--no-http" || arg == "--no-ws" || arg == "--token" ||
             arg == "--post-format" || arg == "--reverse-ws" || arg == "--webhook" ||
             arg == "--webhook-secret" || arg == "--heartbeat-ms" || arg == "--no-heartbeat")) {
-            std::cerr << "[config] configure OneBot endpoints in the JSON file, not with CLI endpoint flags\n";
+            logging::console().error("config", "configure OneBot endpoints in the JSON file, not with CLI endpoint flags");
             return false;
         }
         auto next = [&](std::string& out) -> bool {
             if (i + 1 >= argc) {
-                std::cerr << "missing value for " << arg << "\n";
+                logging::console().error("config", "missing value for " + std::string(arg));
                 return false;
             }
             out = argv[++i];
@@ -460,7 +444,7 @@ bool parseArgs(int argc, char** argv, ServerCliOptions& opt) {
             if (!next(opt.ob11.postFormat)) return false;
             if (opt.ob11.postFormat == "cq") opt.ob11.postFormat = "string";
             if (opt.ob11.postFormat != "array" && opt.ob11.postFormat != "string") {
-                std::cerr << "--post-format must be 'array' or 'string'\n";
+                logging::console().error("config", "--post-format must be 'array' or 'string'");
                 return false;
             }
         } else if (arg == "--reverse-ws") {
@@ -492,7 +476,7 @@ bool parseArgs(int argc, char** argv, ServerCliOptions& opt) {
             std::string v;
             if (!next(v)) return false;
             if (!parseHostPort(v, opt.proxyHost, opt.proxyPort)) {
-                std::cerr << "--proxy must be HOST:PORT\n";
+                logging::console().error("config", "--proxy must be HOST:PORT");
                 return false;
             }
         } else if (arg == "--platform") {
@@ -529,7 +513,7 @@ bool parseArgs(int argc, char** argv, ServerCliOptions& opt) {
             if (!next(v)) return false;
             opt.maxRefresh = std::stoi(v);
         } else {
-            std::cerr << "unknown argument: " << arg << "\n";
+            logging::console().error("config", "unknown argument: " + std::string(arg));
             return false;
         }
     }
@@ -537,21 +521,21 @@ bool parseArgs(int argc, char** argv, ServerCliOptions& opt) {
     if (const char* key = std::getenv("DEEPSUKI_QSIGN_API_TOKEN"); key && *key) opt.signApiKey = key;
     if (opt.signApiKey.size() > 512 || !std::all_of(opt.signApiKey.begin(), opt.signApiKey.end(),
         [](unsigned char c) { return c >= 0x21 && c <= 0x7e; })) {
-        std::cerr << "[config] invalid signing API key\n";
+        logging::console().error("config", "invalid signing API key");
         return false;
     }
     if (!opt.guidHex.empty() && !parseGuidHex(opt.guidHex).has_value()) {
-        std::cerr << "--guid must be 32 hexadecimal characters\n";
+        logging::console().error("config", "--guid must be 32 hexadecimal characters");
         return false;
     }
     if (opt.ob11.postFormat != "array" && opt.ob11.postFormat != "string") {
-        std::cerr << "post_format must be 'array' or 'string'\n";
+        logging::console().error("config", "post_format must be 'array' or 'string'");
         return false;
     }
     if (opt.platformName != "linux-latest" && opt.platformName != "windows-latest" &&
         opt.platformName != "linux" && opt.platformName != "windows" &&
         opt.platformName != "macos") {
-        std::cerr << "--platform must be one of: linux-latest, windows-latest, linux, windows, macos\n";
+        logging::console().error("config", "--platform must be one of: linux-latest, windows-latest, linux, windows, macos");
         return false;
     }
     return true;
@@ -588,7 +572,7 @@ void writeQrImageFile(
         }
     }
     if (bytes.empty()) {
-        std::cout << "[qr] warning: no PNG payload returned and fallback PNG generation failed.\n";
+        logging::console().warn("qr", "no PNG payload returned and fallback PNG generation failed.");
         return;
     }
 
@@ -599,14 +583,13 @@ void writeQrImageFile(
     }
     std::ofstream out(fsPath, std::ios::binary | std::ios::trunc);
     if (!out) {
-        std::cerr << "[qr] failed to write QR image file: " << path << "\n";
+        logging::console().error("qr", "failed to write QR image file: " + path);
         return;
     }
     out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     out.flush();
     const auto absPath = std::filesystem::weakly_canonical(fsPath, ec);
-    std::cout << "[qr] QR image saved to: "
-              << (ec ? fsPath.string() : absPath.string()) << "\n";
+    logging::console().info("qr", "QR image saved to: " + (ec ? fsPath.string() : absPath.string()));
 }
 
 }  // namespace
@@ -629,10 +612,10 @@ int main(int argc, char** argv) {
 
     if (opt.checkConfig) {
         if (opt.configPath.empty()) {
-            std::cerr << "[config] --check-config requires --config\n";
+            logging::console().error("config", "--check-config requires --config");
             return 2;
         }
-        std::cout << "[config] valid; OneBot endpoints: " << opt.endpoints.size() << "\n";
+        logging::console().success("config", "valid; OneBot endpoints: " + std::to_string(opt.endpoints.size()));
         return 0;
     }
 
@@ -644,11 +627,11 @@ int main(int argc, char** argv) {
         }
         std::ofstream out(opt.initConfigPath, std::ios::binary | std::ios::trunc);
         if (!out) {
-            std::cerr << "[config] failed to write " << opt.initConfigPath << "\n";
+            logging::console().error("config", "failed to write " + opt.initConfigPath);
             return 1;
         }
         out << buildConfigJson(opt).dump(2) << "\n";
-        std::cout << "[config] wrote template configuration to: " << opt.initConfigPath << "\n";
+        logging::console().success("config", "wrote template configuration to: " + opt.initConfigPath);
         return 0;
     }
 
@@ -689,12 +672,13 @@ int main(int argc, char** argv) {
     if (opt.autoLogin && std::filesystem::exists(opt.keystorePath)) {
         auto loaded = session::loadKeystoreFile(opt.keystorePath);
         if (!loaded.has_value()) {
-            std::cerr << "[session] keystore could not be read (" << loaded.error()
-                      << "). QR login will be used.\n";
+            logging::console().warn("session",
+                "keystore could not be read (" + loaded.error() + "). QR login will be used.");
         } else {
             const auto savedGuid = toHex(loaded->guid);
             if (!opt.guidHex.empty() && opt.guidHex != savedGuid) {
-                std::cout << "[session] config GUID differs from the keystore; using the saved device id.\n";
+                logging::console().warn("session",
+                    "config GUID differs from the keystore; using the saved device id.");
             }
             opt.guidHex = savedGuid;
             if (!loaded->deviceName.empty()) {
@@ -702,7 +686,8 @@ int main(int argc, char** argv) {
                 sessionCfg.deviceName = loaded->deviceName;
                 sessionCfg.transport.profile.deviceName = loaded->deviceName;
             }
-            std::cout << "[session] keystore found for UIN=" << loaded->uin << ". Trying fast login.\n";
+            logging::console().info("session",
+                "keystore found for UIN=" + std::to_string(loaded->uin) + ". Trying fast login.");
             restored = std::move(*loaded);
         }
     }
@@ -713,21 +698,21 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::cout << "============================================================\n"
-              << "  DeepSuki QQNT OneBot 11 Server\n"
-              << "============================================================\n"
-              << "提示：本软件是免费软件，如果你是收费获得的，那么你就被骗了\n"
-              << "开源地址：https://github.com/xiaojiang233/DeepSukiQQNT\n"
-              << "============================================================\n";
-    std::cout.flush();
-    std::cout << "[init] platform=" << opt.platformName
-              << " version=" << sessionCfg.transport.profile.version
-              << " device=" << opt.deviceName << "\n"
-              << "[init] msf=" << opt.msfHost << ":" << opt.msfPort
-              << (opt.proxyHost.empty() ? " (direct)" : (" via proxy " + opt.proxyHost + ":" + std::to_string(opt.proxyPort)))
-              << "\n"
-              << "[init] qsign=" << (opt.signUrl.empty() ? "<disabled>" : opt.signUrl) << "\n"
-              << "[init] suki=" << (opt.sukiCommand ? "on" : "off") << "\n";
+    logging::console().banner(
+        "============================================================",
+        "  DeepSuki QQNT OneBot 11 Server",
+        "提示：本软件是免费软件，如果你是收费获得的，那么你就被骗了",
+        "开源地址：https://github.com/xiaojiang233/DeepSukiQQNT");
+    logging::console().info("init",
+        "platform=" + opt.platformName + " version=" + sessionCfg.transport.profile.version +
+        " device=" + opt.deviceName);
+    logging::console().info("init",
+        "msf=" + opt.msfHost + ":" + std::to_string(opt.msfPort) +
+        (opt.proxyHost.empty() ? " (direct)" : (" via proxy " + opt.proxyHost + ":" + std::to_string(opt.proxyPort))));
+    logging::console().info("init",
+        "qsign=" + (opt.signUrl.empty() ? std::string("<disabled>") : opt.signUrl));
+    logging::console().info("init",
+        std::string("suki=") + (opt.sukiCommand ? "on" : "off"));
 
     trantor::EventLoopThread loopThread("DeepSukiQQNT");
     loopThread.run();
@@ -748,7 +733,7 @@ int main(int argc, char** argv) {
         const std::string managementToken(token);
         if (managementToken.size() < 16 || managementToken.size() > 512 ||
             std::any_of(managementToken.begin(), managementToken.end(), [](unsigned char c) { return c < 0x21 || c > 0x7e; })) {
-            std::cerr << "[management] Invalid management token\n";
+            logging::console().error("management", "Invalid management token");
             return 2;
         }
         onebot11::OneBot11Config cfg;
@@ -765,7 +750,7 @@ int main(int argc, char** argv) {
                 if (parsed == 0 || parsed > 65535) throw std::out_of_range("port");
                 cfg.httpPort = static_cast<std::uint16_t>(parsed);
             } catch (...) {
-                std::cerr << "[management] Invalid management port\n";
+                logging::console().error("management", "Invalid management port");
                 return 2;
             }
         }
@@ -857,97 +842,86 @@ int main(int argc, char** argv) {
     }
 
     std::atomic<int> refreshCount{0};
-    std::mutex printMutex;
 
     runtime::BotClientCallbacks cbs;
-    cbs.onQrCode = [&opt, qrStyle, &printMutex](std::vector<std::uint8_t> pngImage, std::string qrUrl) {
+    cbs.onQrCode = [&opt, qrStyle](std::vector<std::uint8_t> pngImage, std::string qrUrl) {
         if (gStopRequested.load()) {
             return;
         }
         // Security: never print or log qrUrl or QR signature strings.
         auto qr = util::QrCode::encodeText(qrUrl);
-        std::lock_guard lock(printMutex);
-        std::cout << "\n";
         if (qr.has_value()) {
-            std::cout << qr->renderTerminal(qrStyle, 2);
+            logging::console().writeRaw("\n" + qr->renderTerminal(qrStyle, 2));
         } else {
-            std::cout << "[qr] warning: could not render terminal matrix (" << qr.error() << ")\n";
+            logging::console().warn("qr", "could not render terminal matrix (" + qr.error() + ")");
         }
         writeQrImageFile(opt.qrFile, pngImage, qr ? std::optional<util::QrCode>(*qr) : std::nullopt);
-        std::cout << "[qr] Scan the QR code above with QQ Mobile."
-                  << (opt.keepQr ? "" : " (Image file is removed after login.)") << "\n";
-        std::cout.flush();
+        logging::console().info("qr",
+            std::string("Scan the QR code above with QQ Mobile.") +
+            (opt.keepQr ? "" : " (Image file is removed after login.)"));
     };
 
-    cbs.onStateChanged = [&opt, &printMutex, managementLog](session::QrLoginState state) {
+    cbs.onStateChanged = [&opt, managementLog](session::QrLoginState state) {
         if (gStopRequested.load()) {
             return;
         }
         switch (state) {
-            case session::QrLoginState::WaitingForScan: managementLog->append("info", "等待扫码"); break;
-            case session::QrLoginState::WaitingForConfirmation: managementLog->append("info", "等待手机确认"); break;
-            case session::QrLoginState::Authenticated: managementLog->append("info", "登录凭据已验证，正在注册"); break;
-            case session::QrLoginState::Expired: managementLog->append("warn", "二维码已过期"); break;
-            case session::QrLoginState::Failed: managementLog->append("error", "登录失败"); break;
-            default: break;
-        }
-        std::lock_guard lock(printMutex);
-        switch (state) {
             case session::QrLoginState::WaitingForScan:
-                std::cout << "[qr] Waiting for scan...\n";
+                logging::console().record(managementLog.get(), logging::Level::Info, "qr",
+                    "Waiting for scan...", "等待扫码");
                 break;
             case session::QrLoginState::WaitingForConfirmation:
-                std::cout << "[qr] QR scanned! Please confirm login in QQ Mobile...\n";
+                logging::console().record(managementLog.get(), logging::Level::Event, "qr",
+                    "QR scanned! Please confirm login in QQ Mobile...", "等待手机确认");
                 break;
             case session::QrLoginState::Confirmed:
-                std::cout << "[qr] Confirmed, exchanging login tickets...\n";
+                logging::console().event("qr", "Confirmed, exchanging login tickets...");
                 break;
             case session::QrLoginState::Authenticated:
-                std::cout << "[session] Tickets verified, registering online status...\n";
+                logging::console().record(managementLog.get(), logging::Level::Info, "session",
+                    "Tickets verified, registering online status...", "登录凭据已验证，正在注册");
                 break;
             case session::QrLoginState::Expired:
                 removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
-                std::cout << "[qr] QR code expired.\n";
+                logging::console().record(managementLog.get(), logging::Level::Warn, "qr",
+                    "QR code expired.", "二维码已过期");
                 break;
             case session::QrLoginState::Cancelled:
+                removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
+                break;
             case session::QrLoginState::Failed:
                 removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
+                logging::console().record(managementLog.get(), logging::Level::Error, "login",
+                    "", "登录失败");
                 break;
             default:
                 break;
         }
-        std::cout.flush();
     };
 
-    cbs.onLoginResult = [&opt, &botSession, &refreshCount, &printMutex, &fastLogin, managementLog, managed = bool(managementServer)](
+    cbs.onLoginResult = [&opt, &botSession, &refreshCount, &fastLogin, managementLog, managed = bool(managementServer)](
                             bool success, int retcode, std::string message) {
         if (success) {
             return;
         }
         managementLog->append("error", "登录尝试失败，错误码：" + std::to_string(retcode));
         if (botSession->isReconnecting()) {
-            std::lock_guard lock(printMutex);
-            std::cerr << "[session] reconnect attempt failed ("
-                      << sanitizeForLog(message, 160) << "). Retrying.\n";
+            logging::console().warn("session",
+                "reconnect attempt failed (" + sanitizeForLog(message, 160) + "). Retrying.");
             return;
         }
         if (fastLogin.exchange(false)) {
-            {
-                std::lock_guard lock(printMutex);
-                std::cerr << "[session] fast login failed (" << sanitizeForLog(message, 160)
-                          << "). Showing a QR code.\n";
-            }
+            logging::console().warn("session",
+                "fast login failed (" + sanitizeForLog(message, 160) + "). Showing a QR code.");
             // A rejected registration can leave the session Authenticated.
-            // Clear it before starting QR login, and never hold printMutex
+            // Clear it before starting QR login, and never hold the logger mutex
             // across callbacks which may synchronously report state changes.
             botSession->logout([botSession] { botSession->startQrLogin(); });
             return;
         }
         removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
-        {
-            std::lock_guard lock(printMutex);
-            std::cerr << "[login] Failed (code=" << retcode << "): " << message << "\n";
-        }
+        logging::console().error("login",
+            "Failed (code=" + std::to_string(retcode) + "): " + message);
         if (gStopRequested.load()) {
             return;
         }
@@ -955,64 +929,58 @@ int main(int argc, char** argv) {
                                 message == "QR code expired");
         if (isExpired && opt.autoRefresh && refreshCount.load() < opt.maxRefresh) {
             const int attemptNum = refreshCount.fetch_add(1) + 1;
-            {
-                std::lock_guard lock(printMutex);
-                std::cout << "[qr] Refreshing QR code (attempt " << attemptNum
-                          << "/" << opt.maxRefresh << ")...\n";
-            }
+            logging::console().info("qr",
+                "Refreshing QR code (attempt " + std::to_string(attemptNum) +
+                "/" + std::to_string(opt.maxRefresh) + ")...");
             botSession->startQrLogin();
             return;
         }
         if (!managed) requestStop(1);
     };
 
-    cbs.onOnline = [&opt, &botSession, &botClient, &refreshCount, &printMutex, &fastLogin, managementLog]() {
+    cbs.onOnline = [&opt, &botSession, &botClient, &refreshCount, &fastLogin, managementLog]() {
         if (gStopRequested.load()) {
             return;
         }
         fastLogin.store(false);
-        managementLog->append("info", "QQ 会话已上线");
         removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
         refreshCount.store(0);
         const std::uint64_t uin = botSession->uin();
         const auto profile = botSession->accountProfile();
-        {
-            std::lock_guard lock(printMutex);
-            std::cout << "\n[session] Online! UIN=" << uin
-                      << " Nickname="
-                      << (profile && !profile->nickname.empty() ? sanitizeForLog(profile->nickname, 64) : "-")
-                      << "\n[onebot] Active endpoints: " << opt.endpoints.size() << "\n";
-            std::cout.flush();
-        }
+        const std::string nickname = (profile && !profile->nickname.empty())
+            ? sanitizeForLog(profile->nickname, 64)
+            : "-";
+        logging::console().record(managementLog.get(), logging::Level::Success, "session",
+            "Online! UIN=" + std::to_string(uin) + " Nickname=" + nickname,
+            "QQ 会话已上线");
+        logging::console().info("onebot",
+            "Active endpoints: " + std::to_string(opt.endpoints.size()));
 
-        botSession->saveKeystore(opt.keystorePath, [&printMutex, path = opt.keystorePath](auto saved) {
-            std::lock_guard lock(printMutex);
+        botSession->saveKeystore(opt.keystorePath, [path = opt.keystorePath](auto saved) {
             if (saved.has_value()) {
-                std::cout << "[session] login tickets saved to " << path << "\n";
+                logging::console().success("session", "login tickets saved to " + path);
             } else {
-                std::cout << "[session] could not save login tickets: " << saved.error() << "\n";
+                logging::console().warn("session", "could not save login tickets: " + saved.error());
             }
         });
 
-        botClient->fetchFriends(false, [&printMutex](auto res) {
-            std::lock_guard lock(printMutex);
+        botClient->fetchFriends(false, [](auto res) {
             if (res.has_value()) {
-                std::cout << "[sync] Loaded " << res->size() << " friends.\n";
+                logging::console().success("sync", "Loaded " + std::to_string(res->size()) + " friends.");
             } else {
-                std::cout << "[sync] Friend list preload failed: " << res.error() << "\n";
+                logging::console().warn("sync", "Friend list preload failed: " + res.error());
             }
         });
-        botClient->fetchGroups(false, [&printMutex](auto res) {
-            std::lock_guard lock(printMutex);
+        botClient->fetchGroups(false, [](auto res) {
             if (res.has_value()) {
-                std::cout << "[sync] Loaded " << res->size() << " groups.\n";
+                logging::console().success("sync", "Loaded " + std::to_string(res->size()) + " groups.");
             } else {
-                std::cout << "[sync] Group list preload failed: " << res.error() << "\n";
+                logging::console().warn("sync", "Group list preload failed: " + res.error());
             }
         });
     };
 
-    cbs.onOffline = [&opt, &printMutex, managementLog, managed = bool(managementServer)](std::string reason, std::string title, std::string message) {
+    cbs.onOffline = [managementLog, &opt, managed = bool(managementServer)](std::string reason, std::string title, std::string message) {
         const char* offlineSummary = reason == "kicked" ? "QQ 会话被服务器踢下线" :
                                      reason == "disconnected" ? "QQ 连接已断开" :
                                      reason == "logout" ? "QQ 已退出登录" : "QQ 会话已离线";
@@ -1024,74 +992,74 @@ int main(int argc, char** argv) {
         const std::string detail = kicked
             ? sanitizeKickText(std::move(title), 96) + " - " + sanitizeKickText(std::move(message), 512)
             : sanitizeForLog(title, 64) + " - " + sanitizeForLog(message, 128);
-        managementLog->append("warn", kicked ? std::string(offlineSummary) + "：" + detail : offlineSummary);
         removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
-        {
-            std::lock_guard lock(printMutex);
-            std::cout << "[session] Offline (" << reason << "): " << detail << "\n";
-        }
+        logging::console().record(
+            managementLog.get(),
+            kicked ? logging::Level::Error : logging::Level::Warn,
+            "session",
+            "Offline (" + reason + "): " + detail,
+            kicked ? std::string(offlineSummary) + "：" + detail : std::string(offlineSummary));
         if (kicked && !managed) {
             requestStop(1);
         }
     };
 
-    cbs.onReconnect = [&printMutex, managementLog](unsigned attempt, std::chrono::milliseconds delay, std::string reason) {
+    cbs.onReconnect = [managementLog](unsigned attempt, std::chrono::milliseconds delay, std::string reason) {
         const auto seconds = std::max<long long>(1, (delay.count() + 999) / 1000);
-        managementLog->append("info", "准备重新连接，第 " + std::to_string(attempt) + " 次，等待 " + std::to_string(seconds) + " 秒");
-        std::lock_guard lock(printMutex);
-        std::cout << "[session] reconnecting in " << seconds << "s (attempt " << attempt
-                  << "): " << sanitizeForLog(reason, 128) << "\n";
-        std::cout.flush();
+        logging::console().record(managementLog.get(), logging::Level::Warn, "session",
+            "reconnecting in " + std::to_string(seconds) + "s (attempt " + std::to_string(attempt) +
+            "): " + sanitizeForLog(reason, 128),
+            "准备重新连接，第 " + std::to_string(attempt) + " 次，等待 " + std::to_string(seconds) + " 秒");
     };
 
     cbs.onDiagnostic = [managementLog](std::string level, std::string message) {
         managementLog->append(level, message, "security");
     };
 
-    cbs.onMessage = [&printMutex](const protocol::BotMessage& msg, int64_t messageId) {
+    cbs.onMessage = [](const protocol::BotMessage& msg, int64_t messageId) {
         const std::string text = sanitizeForLog(onebot11::segmentsToCqString(msg.segments), 100);
         const std::string name = sanitizeForLog(
             !msg.senderName.empty() ? msg.senderName : msg.senderCard, 32);
-        std::lock_guard lock(printMutex);
-        if (msg.chatType == protocol::ChatType::Group) {
-            std::cout << "[msg#" << messageId << "] [group:" << msg.peerUin << "] "
-                      << msg.senderUin << "(" << name << "): " << text << "\n";
-        } else {
-            std::cout << "[msg#" << messageId << "] [private:" << msg.senderUin << "] "
-                      << "(" << name << "): " << text << "\n";
-        }
+        logging::console().message(
+            messageId, msg.chatType == protocol::ChatType::Group,
+            msg.peerUin, msg.senderUin, name, text);
     };
 
-    cbs.onNotice = [&printMutex](const protocol::PushEvent& notice) {
-        std::lock_guard lock(printMutex);
+    cbs.onNotice = [](const protocol::PushEvent& notice) {
         if (const auto* gr = std::get_if<protocol::GroupRecallNotice>(&notice)) {
-            std::cout << "[notice] group_recall group=" << gr->groupUin
-                      << " author=" << gr->authorUin << " seq=" << gr->sequence << "\n";
+            logging::console().event("notice",
+                "group_recall group=" + std::to_string(gr->groupUin) +
+                " author=" + std::to_string(gr->authorUin) + " seq=" + std::to_string(gr->sequence));
         } else if (const auto* fr = std::get_if<protocol::FriendRecallNotice>(&notice)) {
-            std::cout << "[notice] friend_recall user=" << fr->fromUin
-                      << " seq=" << fr->sequence << "\n";
+            logging::console().event("notice",
+                "friend_recall user=" + std::to_string(fr->fromUin) +
+                " seq=" + std::to_string(fr->sequence));
         } else if (const auto* nudge = std::get_if<protocol::GroupNudgeNotice>(&notice)) {
-            std::cout << "[notice] group_poke group=" << nudge->groupUin
-                      << " operator=" << nudge->operatorUin
-                      << " target=" << nudge->targetUin << "\n";
+            logging::console().event("notice",
+                "group_poke group=" + std::to_string(nudge->groupUin) +
+                " operator=" + std::to_string(nudge->operatorUin) +
+                " target=" + std::to_string(nudge->targetUin));
         } else if (const auto* mc = std::get_if<protocol::GroupMemberChangeNotice>(&notice)) {
-            std::cout << "[notice] group_member_" << (mc->isIncrease ? "increase" : "decrease")
-                      << " group=" << mc->groupUin << " user=" << mc->memberUin << "\n";
+            logging::console().event("notice",
+                std::string("group_member_") + (mc->isIncrease ? "increase" : "decrease") +
+                " group=" + std::to_string(mc->groupUin) + " user=" + std::to_string(mc->memberUin));
         }
     };
 
-    cbs.onRequest = [&printMutex](const protocol::PushEvent& req) {
-        std::lock_guard lock(printMutex);
+    cbs.onRequest = [](const protocol::PushEvent& req) {
         if (const auto* fr = std::get_if<protocol::FriendRequestNotice>(&req)) {
-            std::cout << "[request] friend user=" << fr->sourceUin
-                      << " comment=\"" << sanitizeForLog(fr->message, 64) << "\"\n";
+            logging::console().warn("request",
+                "friend user=" + std::to_string(fr->sourceUin) +
+                " comment=\"" + sanitizeForLog(fr->message, 64) + "\"");
         } else if (const auto* jr = std::get_if<protocol::GroupJoinRequestNotice>(&req)) {
-            std::cout << "[request] group_add group=" << jr->groupUin
-                      << " user=" << jr->targetUin
-                      << " comment=\"" << sanitizeForLog(jr->comment, 64) << "\"\n";
+            logging::console().warn("request",
+                "group_add group=" + std::to_string(jr->groupUin) +
+                " user=" + std::to_string(jr->targetUin) +
+                " comment=\"" + sanitizeForLog(jr->comment, 64) + "\"");
         } else if (const auto* inv = std::get_if<protocol::GroupInviteNotice>(&req)) {
-            std::cout << "[request] group_invite group=" << inv->groupUin
-                      << " user=" << inv->targetUin << "\n";
+            logging::console().warn("request",
+                "group_invite group=" + std::to_string(inv->groupUin) +
+                " user=" + std::to_string(inv->targetUin));
         }
     };
 
@@ -1110,17 +1078,19 @@ int main(int argc, char** argv) {
     }
 
     {
-        std::lock_guard lock(printMutex);
-        std::cout << "[onebot] Endpoints configured (pre-login):\n";
+        logging::console().info("onebot", "Endpoints configured (pre-login):");
         for (std::size_t i = 0; i < opt.endpoints.size(); ++i) {
             const auto& endpoint = opt.endpoints[i];
-            std::cout << "  " << endpoint.name << " (" << endpoint.type << ")";
-            if (endpoint.server.enableHttp) std::cout << " HTTP=" << endpoint.server.host << ":" << ob11Servers[i]->httpPort();
-            if (endpoint.server.enableWs) std::cout << " WS=" << endpoint.server.host << ":" << ob11Servers[i]->wsPort();
-            std::cout << "\n";
+            std::string line = "  " + endpoint.name + " (" + endpoint.type + ")";
+            if (endpoint.server.enableHttp) {
+                line += " HTTP=" + endpoint.server.host + ":" + std::to_string(ob11Servers[i]->httpPort());
+            }
+            if (endpoint.server.enableWs) {
+                line += " WS=" + endpoint.server.host + ":" + std::to_string(ob11Servers[i]->wsPort());
+            }
+            logging::console().info("onebot", line);
         }
-        std::cout << "Press Ctrl+C to stop.\n";
-        std::cout.flush();
+        logging::console().info("onebot", "Press Ctrl+C to stop.");
     }
 
     if (restored.has_value() && restored->canFastLogin()) {
@@ -1137,10 +1107,7 @@ int main(int argc, char** argv) {
         gStopCv.wait(lock, [] { return gStopRequested.load(); });
     }
 
-    {
-        std::lock_guard lock(printMutex);
-        std::cout << "\n[shutdown] Stopping OneBot 11 server and logging out...\n";
-    }
+    logging::console().warn("shutdown", "Stopping OneBot 11 server and logging out...");
 
     removeQrFileIfNeeded(opt.qrFile, opt.keepQr);
     botClient->removeListener(mainListenerId);

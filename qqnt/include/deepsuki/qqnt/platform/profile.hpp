@@ -7,6 +7,8 @@
 
 namespace deepsuki::qqnt::platform {
 
+enum class Tlv128Name { OsName, DeviceName, Empty };
+
 // Device and protocol metadata used during session negotiation.
 struct ClientProfile {
     std::int32_t appId{1600001604};
@@ -30,6 +32,9 @@ struct ClientProfile {
     std::uint32_t ntSsoVersion{23};
     // Empty = use the built-in QQ wtlogin server public key.
     std::vector<std::uint8_t> wtloginServerPublicKey{};
+    Tlv128Name tlv128Name{Tlv128Name::OsName};
+    bool usesRegisterProxyOnlineFields{false};
+    bool usesSsoHeartbeat{true};
 
     static ClientProfile windows();
     static ClientProfile windowsLatest();

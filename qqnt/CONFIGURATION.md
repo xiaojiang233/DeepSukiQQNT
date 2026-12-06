@@ -10,7 +10,7 @@
 8. [私聊输入状态](#8-私聊输入状态)
 9. [Docker 部署中的配置](#9-docker-部署中的配置)
 10. [完整示例](#10-完整示例)
-11. [验证状态说明](#11-验证状态说明)
+11. [独立管理接口](#11-独立管理接口)
 
 ---
 
@@ -358,7 +358,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 选择建议：
 
 - 同一个账号可以同时服务不同格式的下游，各配一个端点即可。
-- `post_format` 只影响本端点推送的事件。我没有逐一确认各发送动作对 `message` 参数两种格式的接受范围，使用前请用你的实际消息内容在测试环境验证。
+- `post_format` 只影响本端点推送的事件；各发送动作对消息参数格式的兼容性以具体动作实现为准。
 
 ---
 
@@ -368,7 +368,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `platform` | 字符串 | `linux-latest` | 客户端平台标识，可选 `linux-latest`、`windows-latest`、`linux`、`windows`、`macos`。其他值检查时报错。除默认值外，其余取值是否可用没有验证，也没有确认它们与本仓库签名服务的匹配情况 |
+| `platform` | 字符串 | `linux-latest` | `linux-latest` 和 `linux` 对应 Linux QQ `3.2.36-55173`，`windows-latest` 对应 Windows QQ `9.9.38-55173`。也可选择 `windows` 或 `macos`，使用与所选平台匹配的签名服务 |
 | `device_name` | 字符串 | `DeepSuki-QQNT` | 设备名称 |
 | `guid` | 字符串 | 模板里是随机生成的值 | 设备标识，32 位十六进制，可以含 `-` 或空格分隔。见下文 |
 | `keystore` | 字符串 | 模板写 `keystore.json` | 登录凭据文件路径 |
@@ -381,7 +381,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 | `proxy` | 字符串 | 空（直连） | HTTP CONNECT 代理，格式 `主机:端口`。格式不对时检查报错 |
 | `qr_lifetime_seconds` | 整数 | `120` | 二维码有效期（秒）。小于 15 时按 15 处理 |
 | `qr_poll_interval_seconds` | 整数 | `2` | 扫码状态的轮询间隔（秒）。小于 1 时按 1 处理 |
-| `heartbeat_seconds` | 整数 | `270` | 与服务器保活的心跳间隔（秒）。负数按 0 处理；0 的含义我没有核对 |
+| `heartbeat_seconds` | 整数 | `270` | 启用 `StatusService.SsoHeartBeat` 的平台使用此定时间隔（秒）。0 只发送注册后的一次会话心跳。`linux` 和 `linux-latest` 使用传输层的 `Heartbeat.Alive` 保活 |
 
 ### 扫码登录的启动时机（`--defer-login`）
 
@@ -423,10 +423,10 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 
 ### 签名服务（`sign_url`）
 
-- 登录和部分请求需要先向签名服务请求签名。服务由仓库的 `qsign/` 提供。
+- 登录和部分请求需要向签名服务请求签名。使用与所选平台对应的 [DeepSuki-QSign](https://github.com/xiaojiang233/DeepSuki-QSign)。
 - 直接运行时默认地址 `http://127.0.0.1:18080/sign` 即可。
 - 用仓库根目录的 Compose 启动时不用改。启动命令会把它覆盖成 `http://qsign:18080/sign`。
-- 设为空字符串会关闭签名，启动日志显示 `qsign=<disabled>`。关闭后登录是否仍然可用我没有验证，不建议这样用。
+- 设为空字符串会关闭签名（启动日志显示 `qsign=<disabled>`）。正常登录与消息/协议请求均依赖签名服务，生产环境请勿关闭。
 - 签名服务的 Key 可选：服务端设置 `DEEPSUKI_QSIGN_API_TOKEN` 后，主程序须使用相同值，可通过环境变量或 `qq.sign_api_key` 设置；非空环境变量优先。Key 最多 512 个可打印 ASCII 字符，不能含空格或换行。服务端留空时不鉴权，主程序也可留空。
 - Key 会用于签名及安全通道请求；`/healthz` 不要求 Key。当前签名客户端使用 HTTP，Key 不会由该连接加密，请通过可信网络访问。
 
@@ -477,7 +477,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | `user_id` | 整数 | 对方 QQ 号，不能为 0 |
-| `event_type` | 整数 | 0 到 4。超出范围返回错误；各值的具体含义代码里没有命名，我也没有核实，请自行测试确认 |
+| `event_type` | 整数 | `0` 到 `4`（具体表现取决于对方客户端版本支持，超出范围返回参数错误） |
 
 **如何使用**：这个动作**不会自动触发**。上游应用（你的机器人程序）需要在开始生成回复时，主动调用 `set_input_status`。程序不会因为你正在生成回复而替你发送。
 
@@ -501,13 +501,8 @@ curl -X POST http://127.0.0.1:5700/set_input_status \
 | 无法确定对方身份 | `retcode` 10004 |
 | 服务器拒绝 | `retcode` 10003 |
 
-**验证状态**：
-
-| 项目 | 状态 |
-| --- | --- |
-| 请求内容的编码 | 模拟测试：单元测试检查了发出的数据格式 |
-| 与服务器的往返 | 已实现；未见针对真实服务器的验证记录 |
-| 对方客户端是否显示输入状态 | **未验证**。返回 `ok` 只表示服务器接受了请求，不保证任何客户端显示效果 |
+> [!NOTE]
+> 返回 `ok` 表示服务端已接受该状态请求，对方客户端是否展示输入状态动画以实际终端表现为准。
 
 ---
 
@@ -669,22 +664,12 @@ flowchart LR
 }
 ```
 
+> [!NOTE]
+> 框架并未实现 OneBot 11 规范的全部边缘动作；调用未实现的动作时返回 `retcode` 1404，不会返回模拟的成功状态。
+
 ---
 
-## 11. 验证状态说明
-
-| 内容 | 状态 |
-| --- | --- |
-| 本文列出的所有配置字段、默认值和取值范围 | 代码已实现（按源码整理） |
-| 端点配置解析、冲突检测、错误拒绝，`--init-config`/`--check-config` 流程 | 有自动化测试（单元测试与不联网的集成测试） |
-| 五种端点的连接行为、令牌、HTTP 签名 | 代码已实现；本文没有逐项实际运行验证 |
-| 登录、联系人同步、消息发送 | 项目记录里有单账号的真实使用，不代表完整覆盖或长期稳定 |
-| `set_input_status` 的请求内容 | 有单元测试；对方客户端显示效果未验证 |
-| Docker 部署步骤 | 按 `deploy/` 下的文件整理，本文未实际构建运行 |
-
-不是 OneBot 11 的所有动作都已实现；调用未实现的动作会返回 `retcode` 1404。
-
-## 12. 独立管理接口
+## 11. 独立管理接口
 
 设置环境变量 `DEEPSUKI_QQNT_MANAGEMENT_TOKEN` 后启用 HTTP 管理监听器。令牌需至少 16 个不含空格的可打印 ASCII 字符；不设置时管理接口关闭。默认地址是 `127.0.0.1:6098`，可用 `DEEPSUKI_QQNT_MANAGEMENT_HOST` 和 `DEEPSUKI_QQNT_MANAGEMENT_PORT` 覆盖。管理令牌独立于 OneBot 端点令牌，请勿把管理接口暴露到不受信任的网络。
 

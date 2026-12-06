@@ -11,6 +11,11 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "webui") not in sys.path:
+    sys.path.insert(0, str(ROOT / "webui"))
+import console_log
+
+LOGGER = console_log.get_logger("deepsuki.deploy", tag="deploy")
 ENV_FILE = ROOT / ".env.stack"
 DATA = ROOT / "deploy" / "qqnt" / "data"
 CONFIG = DATA / "config.json"
@@ -105,14 +110,21 @@ def main() -> int:
             temp.unlink(missing_ok=True)
     subprocess.run(compose + ["run", "--rm", "--no-deps", "--build", "qqnt", "--config", "/data/config.json", "--check-config"], cwd=ROOT, check=True, env=compose_env)
     subprocess.run(compose + ["up", "-d", "--build"], cwd=ROOT, check=True, env=compose_env)
-    print("服务已启动：WebUI http://127.0.0.1:6099")
-    print("管理员密码保存在 .env.stack 的 DEEPSUKI_WEBUI_PASSWORD；首次登录请在 WebUI 扫描 QQ 二维码。")
+    console_log.init_console()
+    LOGGER.success("服务已启动，请按下方信息登录 WebUI。")
+    console_log.print_webui_login_card(
+        url="http://127.0.0.1:6099",
+        password=env["DEEPSUKI_WEBUI_PASSWORD"],
+        env_file=".env.stack",
+        footer="首次登录请在 WebUI 使用手机 QQ 扫描二维码；切勿泄露 .env.stack 中的令牌与密码。",
+    )
     return 0
 
 
 if __name__ == "__main__":
+    console_log.init_console()
     try:
         raise SystemExit(main())
     except (OSError, ValueError, json.JSONDecodeError, subprocess.CalledProcessError) as error:
-        print(f"部署未完成：{error}", file=sys.stderr)
+        LOGGER.error(f"部署未完成：{error}")
         raise SystemExit(1)

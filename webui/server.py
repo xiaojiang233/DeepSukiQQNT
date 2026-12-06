@@ -18,6 +18,7 @@ import time
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
+import console_log
 from qsign_install import Installer
 
 ROOT = Path(__file__).parent
@@ -1494,13 +1495,26 @@ def validate_upstream_url(value, allowed_schemes):
 
 
 if __name__ == "__main__":
+    console_log.init_console()
+    logger = console_log.get_logger("deepsuki.webui", tag="webui")
     if len(ADMIN_PASSWORD) < 12:
-        raise SystemExit("DEEPSUKI_WEBUI_PASSWORD must contain at least 12 characters")
+        logger.error("DEEPSUKI_WEBUI_PASSWORD must contain at least 12 characters")
+        raise SystemExit(1)
     validate_upstream_url(ONEBOT, {"http", "https"})
     validate_upstream_url(QSIGN_URL, {"http", "https"})
     if MANAGEMENT_URL:
         validate_upstream_url(MANAGEMENT_URL, {"http", "https"})
     if ONEBOT_WS_URL:
         validate_upstream_url(ONEBOT_WS_URL, {"ws", "wss"})
-    web.run_app(create_app(), host=os.environ.get("DEEPSUKI_WEBUI_HOST", "127.0.0.1"),
-                port=int(os.environ.get("DEEPSUKI_WEBUI_PORT", "6099")), access_log=None)
+    listen_host = os.environ.get("DEEPSUKI_WEBUI_HOST", "127.0.0.1")
+    listen_port = int(os.environ.get("DEEPSUKI_WEBUI_PORT", "6099"))
+    display_host = "127.0.0.1" if listen_host in {"0.0.0.0", "::", ""} else listen_host
+    display_url = f"http://{display_host}:{listen_port}"
+    logger.success(f"WebUI listening on http://{listen_host}:{listen_port}")
+    if os.environ.get("DEEPSUKI_WEBUI_QUIET_BANNER") != "1":
+        console_log.print_webui_login_card(
+            url=display_url,
+            password=ADMIN_PASSWORD,
+            footer="凭据来源：环境变量 DEEPSUKI_WEBUI_PASSWORD（Docker 部署保存在 .env.stack）。",
+        )
+    web.run_app(create_app(), host=listen_host, port=listen_port, access_log=None, print=None)

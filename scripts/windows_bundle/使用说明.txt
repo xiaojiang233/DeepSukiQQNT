@@ -1,6 +1,6 @@
 双击“启动.bat”启动 QQNT 和 WebUI。发布包自带 Python 和 aiohttp，无需另行安装。
 
-浏览器打开 http://127.0.0.1:6099；WebUI 管理员密码显示在启动窗口，并保存在 data/trial-secrets.json。
+浏览器打开 http://127.0.0.1:6099；WebUI 管理员密码会高亮显示在启动窗口，并保存在 data/trial-secrets.json。
 QQ 未登录时，在“签名服务”页面点击“一键下载并启动”，首次会下载官方 QQ 运行时。签名服务启动后返回 QQ 登录页面开始扫码。
 
 请保持启动窗口打开。QQNT 和 WebUI 输出在同一窗口中；按 Ctrl+C 或关闭窗口会停止由其启动的服务。

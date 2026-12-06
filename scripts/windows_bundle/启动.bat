@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 cd /d "%~dp0"
 if not exist "%~dp0python\python.exe" (
   echo Bundled Python runtime is missing. Extract the complete ZIP again.

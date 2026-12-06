@@ -24,7 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin deepsuki \
     && mkdir -p /data && chown deepsuki:deepsuki /data
-ENV HOME=/data
+ENV HOME=/data \
+    CLICOLOR_FORCE=1
 COPY --from=build /src/build/qqnt/qqnt_onebot /usr/local/bin/qqnt_onebot
 COPY deploy/qqnt/entrypoint.sh /usr/local/bin/deepsuki-qqnt-entrypoint
 COPY LICENSE /usr/share/licenses/deepsuki/LICENSE

@@ -457,7 +457,18 @@ buildQrLogin09(const platform::ClientProfile& profile,
 
     Writer deviceInfo;
     for (int i = 0; i < 9; ++i) deviceInfo.u8(0);
-    writeStr16(deviceInfo, profile.osName);
+    std::string_view deviceInfoName;
+    switch (profile.tlv128Name) {
+        case platform::Tlv128Name::OsName:
+            deviceInfoName = profile.osName;
+            break;
+        case platform::Tlv128Name::DeviceName:
+            deviceInfoName = profile.deviceName;
+            break;
+        case platform::Tlv128Name::Empty:
+            break;
+    }
+    writeStr16(deviceInfo, deviceInfoName);
     deviceInfo.u16(static_cast<std::uint16_t>(guid.size()));
     deviceInfo.raw(guid);
     deviceInfo.u16(0);

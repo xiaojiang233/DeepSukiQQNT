@@ -16,12 +16,22 @@ class CapabilityTests(unittest.TestCase):
     def test_only_native_windows_x64_and_loopback_are_supported(self):
         with mock.patch.object(qsign_install.sys, "platform", "win32"), \
              mock.patch.object(qsign_install.platform, "machine", return_value="AMD64"), \
+             mock.patch.object(qsign_install, "RELEASE_QQ_VERSION", qsign_install.REQUIRED_QQ_VERSION), \
              mock.patch.dict(os.environ, {"PROCESSOR_ARCHITEW6432": ""}):
             self.assertTrue(qsign_install.capability("http://127.0.0.1:18080")["supported"])
             for url in ("http://qsign:18080", "http://127.0.0.1", "http://localhost:5700", "https://localhost:18080"):
                 self.assertFalse(qsign_install.capability(url)["supported"])
         with mock.patch.object(qsign_install.sys, "platform", "linux"):
             self.assertFalse(qsign_install.capability("http://127.0.0.1:18080")["supported"])
+
+    def test_unmatched_release_cannot_auto_install(self):
+        with mock.patch.object(qsign_install.sys, "platform", "win32"), \
+             mock.patch.object(qsign_install.platform, "machine", return_value="AMD64"), \
+             mock.patch.object(qsign_install, "RELEASE_QQ_VERSION", "9.9.37-54395"), \
+             mock.patch.dict(os.environ, {"PROCESSOR_ARCHITEW6432": ""}):
+            result = qsign_install.capability("http://127.0.0.1:18080")
+        self.assertFalse(result["supported"])
+        self.assertIn(qsign_install.REQUIRED_QQ_VERSION, result["reason"])
 
     def test_rejects_arm64_emulation(self):
         with mock.patch.object(qsign_install.sys, "platform", "win32"), \
@@ -82,7 +92,7 @@ class InstallationTests(unittest.IsolatedAsyncioTestCase):
         try:
             with tempfile.TemporaryDirectory() as temp:
                 installer = qsign_install.Installer(Path(temp), "http://127.0.0.1:18080", "")
-                runtime = Path(temp) / "qsign-runtime/runtime/9.9.37-54395/resources/app/wrapper.node"
+                runtime = installer.runtime_wrapper()
                 runtime.parent.mkdir(parents=True)
                 runtime.write_bytes(b"existing fixture")
                 process = mock.Mock()

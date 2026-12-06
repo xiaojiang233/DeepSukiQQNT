@@ -18,6 +18,13 @@ CONFIG = DATA / "config.json"
 SECRETS = DATA / "trial-secrets.json"
 EXE = ROOT / "qqnt_onebot.exe"
 
+_CONSOLE_DIR = ROOT / "webui" if (ROOT / "webui" / "console_log.py").is_file() else ROOT.parent.parent / "webui"
+if str(_CONSOLE_DIR) not in sys.path:
+    sys.path.insert(0, str(_CONSOLE_DIR))
+import console_log
+
+LOGGER = console_log.get_logger("deepsuki.trial", tag="trial")
+
 
 def create_job():
     class BasicLimits(ctypes.Structure):
@@ -87,11 +94,24 @@ def require_ports():
                 raise RuntimeError(f"Port {port} is already in use. Stop the other service before starting this trial.") from error
 
 
+def wait_for_port(port: int, webui_process: subprocess.Popen, timeout: float = 2.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if webui_process.poll() is not None:
+            return
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                return
+        except OSError:
+            time.sleep(0.05)
+
+
 def main():
+    console_log.init_console()
     if sys.version_info < (3, 10):
         raise RuntimeError("Python 3.10 or newer is required.")
     if importlib.util.find_spec("aiohttp") is None:
-        print("Installing the WebUI Python dependency...", flush=True)
+        LOGGER.info("Installing the WebUI Python dependency...")
         subprocess.run([sys.executable, "-m", "pip", "install", "--user", "-r", str(ROOT / "webui" / "requirements.txt")], check=True)
     require_ports()
     credentials = prepare()
@@ -100,7 +120,8 @@ def main():
         DEEPSUKI_WEBUI_HOST="127.0.0.1", DEEPSUKI_WEBUI_PORT="6099",
         DEEPSUKI_WEBUI_DATA=str(DATA / "webui"), DEEPSUKI_ONEBOT_URL="http://127.0.0.1:5700",
         DEEPSUKI_ONEBOT_TOKEN=credentials["onebot_token"], DEEPSUKI_QQNT_MANAGEMENT_URL="http://127.0.0.1:6098",
-        DEEPSUKI_QSIGN_URL="http://127.0.0.1:18080")
+        DEEPSUKI_QSIGN_URL="http://127.0.0.1:18080", DEEPSUKI_WEBUI_QUIET_BANNER="1",
+        PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
     for name in ("DEEPSUKI_QSIGN_API_TOKEN", "DEEPSUKI_QSIGN_MANAGEMENT_TOKEN"):
         environment.pop(name, None)
     processes = []
@@ -112,20 +133,24 @@ def main():
             processes.append(process)
             if not kernel.AssignProcessToJobObject(job, wintypes.HANDLE(process._handle)):
                 raise ctypes.WinError(ctypes.get_last_error())
-        print("\nWebUI: http://127.0.0.1:6099", flush=True)
-        print("WebUI password: " + credentials["webui_password"], flush=True)
-        print("Credentials are saved in data/trial-secrets.json. Keep this window open; Ctrl+C stops QQNT and WebUI.", flush=True)
-        time.sleep(2)
+        wait_for_port(6099, processes[1])
+        LOGGER.success("QQNT 与 WebUI 已启动。")
+        console_log.print_webui_login_card(
+            url="http://127.0.0.1:6099",
+            password=credentials["webui_password"],
+            secret_file="data/trial-secrets.json",
+            footer="保持此窗口打开；关闭窗口或按 Ctrl+C 将同时停止 QQNT 与 WebUI。",
+        )
         webbrowser.open("http://127.0.0.1:6099")
         while all(process.poll() is None for process in processes):
             time.sleep(1)
         for name, process in zip(("QQNT", "WebUI"), processes):
             code = process.poll()
             if code is not None:
-                print(f"{name} exited with code {code} (0x{code & 0xffffffff:08X}); see its output above.", flush=True)
+                LOGGER.error(f"{name} exited with code {code} (0x{code & 0xffffffff:08X}); see its output above.")
         raise RuntimeError("A service exited; the other service has been stopped.")
     except KeyboardInterrupt:
-        print("Stopping QQNT and WebUI...", flush=True)
+        LOGGER.warning("Stopping QQNT and WebUI...")
     finally:
         for process in processes:
             if process.poll() is None:
@@ -139,8 +164,9 @@ def main():
 
 
 if __name__ == "__main__":
+    console_log.init_console()
     try:
         main()
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
-        print(f"Cannot start trial: {error}", file=sys.stderr)
+        LOGGER.error(f"Cannot start trial: {error}")
         raise SystemExit(1)

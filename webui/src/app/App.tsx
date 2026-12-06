@@ -79,7 +79,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
         </div>
         <div>
           <h1>DeepSuki QQNT 控制台</h1>
-          <p>使用管理员密码登录。密码只保存在 WebUI 服务的运行环境里。</p>
+          <p>使用管理员密码登录（单管理员）。密码只保存在 WebUI 服务的运行环境里。</p>
         </div>
         <form className="stack" onSubmit={submit}>
           <label className="field">

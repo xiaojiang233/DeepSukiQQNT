@@ -9,37 +9,38 @@ ClientProfile ClientProfile::windows() {
 ClientProfile ClientProfile::windowsLatest() {
     ClientProfile p;
     p.appId = 1600001604;
-    p.subAppId = 537391474;
-    p.version = "9.9.37-54395";
-    p.wtloginAppClientVersion = 54395;
-    p.qua = "V1_WIN_NQ_9.9.37_54395_GW_B";
-    p.miscBitmap = 32764;
+    p.subAppId = 537404806;
+    p.version = "9.9.38-55173";
+    p.wtloginAppClientVersion = 13172;
+    p.qua = "V1_WIN_NQ_9.9.38_55173_GW_B";
+    p.miscBitmap = 0x00b7fffc;
+    p.ntSsoVersion = 23;
+    p.tlv128Name = Tlv128Name::Empty;
+    p.usesRegisterProxyOnlineFields = true;
     return p;
 }
 
 ClientProfile ClientProfile::linux() {
     ClientProfile p;
     p.appId = 1600001615;
-    p.subAppId = 537345891;
-    p.version = "3.2.26-46494";
-    p.wtloginAppClientVersion = 46494;
+    p.subAppId = 537404842;
+    p.version = "3.2.36-55173";
+    p.wtloginAppClientVersion = 13172;
     p.osName = "Linux";
     p.kernel = "Linux";
     p.vendorOs = "linux";
-    p.qua = "V1_LNX_NQ_3.2.26_46494_GW_B";
+    p.qua = "V1_LNX_NQ_3.2.36_55173_GW_B";
     p.ntSsoVersion = 19;
-    p.miscBitmap = 32764;
-    p.mainSigMap = 169742560;
+    p.miscBitmap = 0x00b7fffc;
+    p.mainSigMap = 0x0a1e10e0;
+    p.tlv128Name = Tlv128Name::DeviceName;
+    p.usesRegisterProxyOnlineFields = true;
+    p.usesSsoHeartbeat = false;
     return p;
 }
 
 ClientProfile ClientProfile::linuxLatest() {
-    ClientProfile p = linux();
-    p.subAppId = 537391511;
-    p.version = "3.2.35-54395";
-    p.wtloginAppClientVersion = 54395;
-    p.qua = "V1_LNX_NQ_3.2.35_54395_GW_B";
-    return p;
+    return linux();
 }
 
 ClientProfile ClientProfile::macos() {

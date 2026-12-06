@@ -88,12 +88,13 @@ std::expected<OidbEnvelope, std::string> decodeOidb(std::span<const std::uint8_t
 std::vector<std::uint8_t> buildSsoInfoSyncRequest(
     const platform::ClientProfile& profile,
     const session::DeviceIdentity& device,
-    std::uint32_t reqRandom) {
+    std::uint32_t reqRandom,
+    bool userTriggered) {
     const std::uint32_t rnd = reqRandom != 0 ? reqRandom : randomU32();
     const std::string guidHex = toHex(device.guid);
 
     codec::ProtoWriter w;
-    w.varintField(1, 735); // SyncFlag
+    w.varintField(1, profile.usesRegisterProxyOnlineFields ? 1759 : 735); // SyncFlag
     w.varintField(2, rnd); // ReqRandom
     w.varintField(4, 2);   // CurActiveStatus
     w.varintField(5, 0);   // GroupLastMsgTime
@@ -110,11 +111,12 @@ std::vector<std::uint8_t> buildSsoInfoSyncRequest(
 
     w.nestedField(8, [](codec::ProtoWriter&) {}, true); // NormalConfig
 
+    const bool registerTriggeredByUser = profile.usesRegisterProxyOnlineFields && userTriggered;
     w.nestedField(9, [&](codec::ProtoWriter& reg) { // RegisterInfo
         reg.stringFieldAlways(1, guidHex);
         reg.varintField(2, 0); // KickPC
         reg.stringFieldAlways(3, profile.version);
-        reg.varintField(4, 1); // IsFirstRegisterProxyOnline
+        reg.varintField(4, !registerTriggeredByUser); // IsFirstRegisterProxyOnline is the inverse of RegType.
         reg.varintField(5, 2052); // LocaleId
         reg.nestedField(6, [&](codec::ProtoWriter& dev) {
             dev.stringFieldAlways(1, device.deviceName);
@@ -125,13 +127,22 @@ std::vector<std::uint8_t> buildSsoInfoSyncRequest(
         }, true);
         reg.varintField(7, 0); // SetMute
         reg.varintField(8, 6); // RegisterVendorType
-        reg.varintField(9, 0); // RegType
+        reg.varintField(9, registerTriggeredByUser); // RegType
         reg.nestedField(10, [](codec::ProtoWriter& busi) {
             busi.varintField(1, 1);
             busi.varintField(2, 1);
         }, true);
         reg.varintField(11, 0); // BatteryStatus
         reg.varintField(12, 1); // Field12
+        if (profile.usesRegisterProxyOnlineFields) {
+            reg.nestedField(14, [](codec::ProtoWriter& silence) {
+                silence.varintField(1, 0); // SilenceStatus
+                silence.varintField(2, 0); // SilentVersion
+            }, true);
+            reg.varintField(16, 0); // Scene
+            reg.varintField(17, 0); // InBackgroundTime
+            reg.varintField(18, 0); // IsChatOnFocus
+        }
     }, true);
 
     w.nestedField(10, [](codec::ProtoWriter& mapEntry) { // Unknown map {0: 2}

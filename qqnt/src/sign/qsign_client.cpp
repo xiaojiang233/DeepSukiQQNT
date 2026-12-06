@@ -660,12 +660,15 @@ SignRequestId QSignClient::completeChannelRequest(
         });
         return 0;
     }
+    // Completing the share-key exchange can schedule a second channel request.
+    const bool establishedShareKey =
+        ok && cmdOrError == "trpc.o3.ecdh_access.EcdhAccess.SsoEstablishShareKey";
     nlohmann::json body{
         {"id", requestId},
         {"ok", ok},
         {"cmd", cmdOrError},
         {"data", toHex(responsePayload)},
-        {"wait_ms", 20},
+        {"wait_ms", establishedShareKey ? 100 : 20},
     };
     if (!machineId.empty()) body["machine_id"] = machineId;
     return impl_->enqueuePost(

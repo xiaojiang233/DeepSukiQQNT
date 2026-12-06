@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "deepsuki/qqnt/codec/service_frame.hpp"
 #include "deepsuki/qqnt/codec/sso.hpp"
@@ -263,8 +264,8 @@ TEST_CASE("trans_emp 0x31 builder produces a well-formed wtlogin packet",
     REQUIRE(codec::loadBe32(linuxWrapper.data() + 3) == static_cast<std::uint32_t>(linuxProf.appId));
     REQUIRE(codec::loadBe32(linuxReq->packet.data() + 16) == linuxProf.ntSsoVersion);
     REQUIRE(codec::loadBe32(linuxReq->packet.data() + 20) == 13172U);
-    REQUIRE(linuxProf.miscBitmap == 32764U);
-    REQUIRE(platform::ClientProfile::windowsLatest().miscBitmap == 32764U);
+    REQUIRE(linuxProf.miscBitmap == 0x00b7fffcU);
+    REQUIRE(platform::ClientProfile::windowsLatest().miscBitmap == 0x00b7fffcU);
 }
 
 TEST_CASE("trans_emp 0x12 polling reuses the QR attempt and session signature", "[wtlogin][poll]") {
@@ -406,6 +407,43 @@ TEST_CASE("QR login command 9 matches the observed Windows TLV structure", "[wtl
     REQUIRE_FALSE(wtlogin::buildQrLogin09(profile, *attempt, 0, guid, {}, noPicSig, key));
     profile.deviceName.assign(1025, 'x');
     REQUIRE_FALSE(wtlogin::buildQrLogin09(profile, *attempt, 0, guid, a1, noPicSig, key));
+}
+
+TEST_CASE("55173 QR login encodes the platform-specific device name", "[wtlogin][exchange]") {
+    auto profile = GENERATE(platform::ClientProfile::linuxLatest(), platform::ClientProfile::windowsLatest());
+    profile.deviceName = "Fixture-Host";
+    const auto guid = fixedFromHex<16>("00112233445566778899aabbccddeeff");
+    const auto key = fixedFromHex<16>("0102030405060708090a0b0c0d0e0f10");
+    const std::array<std::uint8_t, 16> a1{0x21, 0x22};
+    const std::array<std::uint8_t, 16> noPicSig{0x31, 0x32};
+    const auto attempt = wtlogin::buildTransEmp31(profile, guid, 1700000000);
+    REQUIRE(attempt);
+    const auto packet = wtlogin::buildQrLogin09(profile, *attempt, 10001, guid, a1, noPicSig, key);
+    REQUIRE(packet);
+    REQUIRE(packet->size() > 76);
+    const std::span<const std::uint8_t> cipher(packet->data() + 75, packet->size() - 76);
+    const auto plain = crypto::teaDecrypt(cipher, attempt->shareKey);
+    REQUIRE(plain.size() > 2);
+    const auto tlvs = codec::parseTlvList(std::span<const std::uint8_t>(plain).subspan(2));
+    REQUIRE(tlvs);
+    REQUIRE(tlvs->entries.size() == 15);
+    REQUIRE(tlvs->entries[9].tag == 0x100);
+    REQUIRE(tlvs->entries[9].value.size() == 22);
+    CHECK(codec::loadBe32(tlvs->entries[9].value.data() + 14) == 13172);
+    REQUIRE(tlvs->entries[1].tag == 0x144);
+    const auto nestedPlain = crypto::teaDecrypt(tlvs->entries[1].value, key);
+    const auto nested = codec::parseTlvList(nestedPlain);
+    REQUIRE(nested);
+    REQUIRE(nested->entries.size() == 4);
+    REQUIRE(nested->entries[2].tag == 0x128);
+    const auto name = profile.osName == "Linux" ? std::string_view(profile.deviceName) : std::string_view{};
+    auto expected = std::vector<std::uint8_t>(9, 0);
+    expected.insert(expected.end(), {0, static_cast<std::uint8_t>(name.size())});
+    expected.insert(expected.end(), name.begin(), name.end());
+    expected.insert(expected.end(), {0, 16});
+    expected.insert(expected.end(), guid.begin(), guid.end());
+    expected.insert(expected.end(), {0, 0});
+    CHECK(std::ranges::equal(nested->entries[2].value, expected));
 }
 
 TEST_CASE("QR confirmation maps temporary fields into the login request", "[wtlogin][exchange]") {
