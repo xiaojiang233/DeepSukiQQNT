@@ -913,7 +913,7 @@ TEST_CASE("BotSession reconnects a placeholder session after transport closure",
     thread.wait();
 }
 
-TEST_CASE("Linux profile completes QR login and uses Heartbeat.Alive through logout", "[session][integration]") {
+TEST_CASE("Linux profile completes QR login, SsoHeartBeat and logout", "[session][integration]") {
     const bool dropConfirmation = GENERATE(false, true);
     trantor::EventLoopThread thread("qqnt-session-test");
     thread.run();
@@ -935,6 +935,7 @@ TEST_CASE("Linux profile completes QR login and uses Heartbeat.Alive through log
             server.serverKeys().publicKeyUncompressed.end());
         cfg.qrLifetime = std::chrono::seconds{15};
         cfg.qrPollInterval = std::chrono::seconds{1};
+        cfg.ssoHeartbeatInterval = std::chrono::seconds{1};
         cfg.transport.heartbeatInterval = std::chrono::milliseconds{100};
         cfg.transport.defaultRequestTimeout = std::chrono::seconds{1};
 
@@ -984,6 +985,8 @@ TEST_CASE("Linux profile completes QR login and uses Heartbeat.Alive through log
         REQUIRE(bot.accountProfile()->nickname == "SukiTest");
         REQUIRE(server.pollCount() == (dropConfirmation ? 4 : 3));
         REQUIRE(server.infoSyncCount() == 1);
+        REQUIRE(server.waitForSsoHeartbeat(3s));
+        REQUIRE(server.ssoHeartbeatCount() >= 1);
 
         // Verify state progression included Authenticated BEFORE Online
         REQUIRE(std::count(states.begin(), states.end(), session::QrLoginState::WaitingForScan) == 1);
@@ -1001,7 +1004,6 @@ TEST_CASE("Linux profile completes QR login and uses Heartbeat.Alive through log
         }
         REQUIRE_FALSE(bot.isOnline());
         REQUIRE(server.unregisterCount() == 1);
-        REQUIRE(server.ssoHeartbeatCount() == 0);
         server.stop();
     }
 
@@ -1400,6 +1402,122 @@ TEST_CASE("SecurityChannelProxy relays pre-login and post-login O3 requests and 
         REQUIRE(server.waitForChannelClose(5s));
         CHECK(server.channelClosed());
         server.stop();
+    }
+
+    loop->quit();
+    thread.wait();
+}
+
+TEST_CASE("MsfClient always queries DoH first for non-local domains and skips fake-IPs",
+          "[msf][doh]") {
+    trantor::EventLoopThread thread("msf-doh-test");
+    thread.run();
+    auto* loop = thread.getLoop();
+
+    {
+        trantor::TcpServer dohServer(loop, trantor::InetAddress("127.0.0.1", 0), "MockDoH", true, false);
+        trantor::TcpServer msfServer(loop, trantor::InetAddress("127.0.0.1", 0), "MockMsf", true, false);
+        std::atomic<int> dohRequests{0};
+        std::string lastPath;
+        std::mutex reqMutex;
+        dohServer.setRecvMessageCallback(
+            [&](const trantor::TcpConnectionPtr& conn, trantor::MsgBuffer* buf) {
+                const std::string req(buf->peek(), buf->readableBytes());
+                buf->retrieveAll();
+                if (req.find("\r\n\r\n") == std::string::npos) return;
+                const auto sp1 = req.find(' ');
+                const auto sp2 = sp1 == std::string::npos ? std::string::npos : req.find(' ', sp1 + 1);
+                {
+                    std::lock_guard lock(reqMutex);
+                    if (sp1 != std::string::npos && sp2 != std::string::npos) {
+                        lastPath = req.substr(sp1 + 1, sp2 - sp1 - 1);
+                    }
+                }
+                ++dohRequests;
+                const std::string jsonBody =
+                    R"({"Status":0,"Answer":[{"type":1,"data":"198.18.0.1"},{"type":1,"data":"127.0.0.1"}]})";
+                const std::string reply =
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
+                    std::to_string(jsonBody.size()) + "\r\nConnection: close\r\n\r\n" + jsonBody;
+                conn->send(reply);
+                conn->shutdown();
+            });
+
+        std::promise<void> started;
+        auto startedFut = started.get_future();
+        loop->runInLoop([&] {
+            dohServer.start();
+            msfServer.start();
+            started.set_value();
+        });
+        startedFut.wait();
+
+        const std::uint16_t dohPort = dohServer.address().toPort();
+        const std::uint16_t msfPort = msfServer.address().toPort();
+
+        msf::MsfClient client(loop);
+        msf::MsfOptions opts;
+        opts.host = "msf.example.test";
+        opts.port = msfPort;
+        opts.dohUrl = "http://127.0.0.1:" + std::to_string(dohPort) + "/resolve";
+
+        std::promise<std::string> readyPromise;
+        auto readyFut = readyPromise.get_future();
+        client.start(opts, [&](std::string error) {
+            readyPromise.set_value(std::move(error));
+        });
+        REQUIRE(readyFut.wait_for(5s) == std::future_status::ready);
+        CHECK(readyFut.get().empty());
+        CHECK(dohRequests.load() == 1);
+        {
+            std::lock_guard lock(reqMutex);
+            CHECK(lastPath == "/resolve?name=msf.example.test&type=1");
+        }
+        client.stop();
+
+        // When DoH fails on a non-resolvable domain, system DNS fallback runs and reports DoH failure.
+        trantor::TcpServer failDohServer(loop, trantor::InetAddress("127.0.0.1", 0), "FailDoH", true, false);
+        failDohServer.setRecvMessageCallback(
+            [](const trantor::TcpConnectionPtr& conn, trantor::MsgBuffer* buf) {
+                buf->retrieveAll();
+                const std::string reply =
+                    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                conn->send(reply);
+                conn->shutdown();
+            });
+        std::promise<void> failStarted;
+        auto failFut = failStarted.get_future();
+        loop->runInLoop([&] {
+            failDohServer.start();
+            failStarted.set_value();
+        });
+        failFut.wait();
+
+        msf::MsfClient failClient(loop);
+        msf::MsfOptions failOpts;
+        failOpts.host = "msf.example.test";
+        failOpts.port = msfPort;
+        failOpts.dohUrl = "http://127.0.0.1:" + std::to_string(failDohServer.address().toPort()) + "/resolve";
+        std::promise<std::string> failReady;
+        auto failReadyFut = failReady.get_future();
+        failClient.start(failOpts, [&](std::string error) {
+            failReady.set_value(std::move(error));
+        });
+        REQUIRE(failReadyFut.wait_for(5s) == std::future_status::ready);
+        const std::string failErr = failReadyFut.get();
+        INFO("failErr=" << failErr);
+        CHECK(failErr.find("DoH") != std::string::npos);
+        failClient.stop();
+
+        std::promise<void> stopped;
+        auto stoppedFut = stopped.get_future();
+        loop->runInLoop([&] {
+            dohServer.stop();
+            failDohServer.stop();
+            msfServer.stop();
+            stopped.set_value();
+        });
+        stoppedFut.wait();
     }
 
     loop->quit();

@@ -35,7 +35,6 @@ ClientProfile ClientProfile::linux() {
     p.mainSigMap = 0x0a1e10e0;
     p.tlv128Name = Tlv128Name::DeviceName;
     p.usesRegisterProxyOnlineFields = true;
-    p.usesSsoHeartbeat = false;
     return p;
 }
 

@@ -196,7 +196,12 @@ struct HttpJob : std::enable_shared_from_this<HttpJob> {
                 }
                 const trantor::InetAddress* selected = nullptr;
                 for (const auto& address : addresses) {
-                    if (!address.isUnspecified() && (selected == nullptr || !address.isIpV6())) {
+                    const auto ip = address.toIp();
+                    if (address.isUnspecified() || ip.empty() || ip == "0.0.0.0" ||
+                        ip == "::" || ip == "0:0:0:0:0:0:0:0") {
+                        continue;
+                    }
+                    if (selected == nullptr || !address.isIpV6()) {
                         selected = &address;
                         if (!address.isIpV6()) {
                             break;

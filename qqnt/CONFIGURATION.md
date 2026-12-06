@@ -381,7 +381,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 | `proxy` | 字符串 | 空（直连） | HTTP CONNECT 代理，格式 `主机:端口`。格式不对时检查报错 |
 | `qr_lifetime_seconds` | 整数 | `120` | 二维码有效期（秒）。小于 15 时按 15 处理 |
 | `qr_poll_interval_seconds` | 整数 | `2` | 扫码状态的轮询间隔（秒）。小于 1 时按 1 处理 |
-| `heartbeat_seconds` | 整数 | `270` | 启用 `StatusService.SsoHeartBeat` 的平台使用此定时间隔（秒）。0 只发送注册后的一次会话心跳。`linux` 和 `linux-latest` 使用传输层的 `Heartbeat.Alive` 保活 |
+| `heartbeat_seconds` | 整数 | `270` | 会话业务心跳 `StatusService.SsoHeartBeat` 的默认间隔（秒）；若服务端返回自适应间隔会按返回结果调整。`0` 表示仅在上线注册后发送一次；同时传输层持续使用 `Heartbeat.Alive` 保活 |
 
 ### 扫码登录的启动时机（`--defer-login`）
 
@@ -434,7 +434,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 
 - 默认直连。需要经过代理时设置 `proxy` 为 `127.0.0.1:7890` 这样的 `主机:端口`。只支持 HTTP CONNECT 代理。
 - `msf_host` 和 `msf_port` 保持默认值即可，除非你清楚自己在做什么。
-- 系统 DNS 返回 Clash TUN 的 fake-IP（如 `198.18.x.x`）时，主程序先连接该地址，让代理按域名规则路由；连接失败后才通过阿里 DoH 查询真实 A 记录并重试。真实 IP 仍可能被 TUN 代理接管；若所有地址连接失败，请检查代理对 `msfwifi.3g.qq.com` 和 TCP 8080 的路由规则，必要时将该域名设为直连并排除 TUN 接管。显式配置 `qq.proxy` 时，代理必须支持 HTTP CONNECT 和目标端口。
+- 默认直连，域名优先通过阿里 DoH（`https://dns.alidns.com/resolve`）解析真实 IPv4 地址（跳过 `localhost`、内网单标签主机名，仅在 DoH 请求失败时回退系统 DNS 并过滤常见 fake-IP 网段），以兼容各类代理工具的 TUN / fake-IP 模式。DoH 解析到的真实地址仍可能被 TUN 路由规则接管；若所有地址连接失败，请检查代理对 `msfwifi.3g.qq.com` 和 TCP 8080 的路由规则，必要时将该域名与相关目标段设为直连。显式配置 `qq.proxy` 时，代理主机按系统 DNS 解析，且代理必须支持 HTTP CONNECT 和目标端口。
 
 ---
 
