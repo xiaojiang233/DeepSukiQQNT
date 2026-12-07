@@ -543,6 +543,21 @@ TEST_CASE("OneBot11Server serves authenticated HTTP API, Forward WebSocket actio
     CHECK(forwardJson.at("status") == "ok");
     CHECK(forwardJson.at("data").at("message_id").get<int64_t>() >= 1);
 
+    // A malformed inline image must fail the whole forward, not silently send its text.
+    const std::string invalidForwardBody =
+        R"({"group_id":666001,"messages":[{"type":"node","data":{"uin":"10001","name":"bot","content":[{"type":"text","data":{"text":"first"}},{"type":"image","data":{"file":"base64://T==="}}]}}]})";
+    const std::string invalidForwardResp = sendRawHttpRequest(
+        loop, port,
+        "POST /send_group_forward_msg HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+        "Authorization: Bearer secret-token-xyz\r\nContent-Type: application/json\r\n"
+        "Content-Length: " + std::to_string(invalidForwardBody.size()) +
+        "\r\nConnection: close\r\n\r\n" + invalidForwardBody);
+    const auto invalidForwardSep = invalidForwardResp.find("\r\n\r\n");
+    REQUIRE(invalidForwardSep != std::string::npos);
+    const auto invalidForwardJson = nlohmann::json::parse(invalidForwardResp.substr(invalidForwardSep + 4));
+    CHECK(invalidForwardJson.at("status") == "failed");
+    CHECK(invalidForwardJson.at("wording").get<std::string>().starts_with("forward image preparation failed:"));
+
     // 3. HTTP GET /get_group_list
     const std::string grpHttpResp = sendRawHttpRequest(
         loop,

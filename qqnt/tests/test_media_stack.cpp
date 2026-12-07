@@ -1,3 +1,5 @@
+#include "../src/runtime/forward_images.hpp"
+
 #include "deepsuki/qqnt/crypto/hash.hpp"
 #include "deepsuki/qqnt/codec/mini_proto.hpp"
 #include "deepsuki/qqnt/codec/sso.hpp"
@@ -14,6 +16,7 @@
 #include "deepsuki/qqnt/protocol/system_services.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <nlohmann/json.hpp>
 #include <trantor/net/EventLoopThread.h>
 
@@ -173,6 +176,119 @@ TEST_CASE("group file list request and long message resid round-trip") {
     REQUIRE(plain.has_value());
     CHECK(plain->size() == 5);
     CHECK((*plain)[4] == 5);
+}
+
+namespace {
+
+std::span<const std::uint8_t> messageField(std::span<const std::uint8_t> data, std::uint32_t wanted) {
+    codec::ProtoReader reader(data);
+    std::uint32_t field = 0, wire = 0;
+    while (reader.nextField(field, wire)) {
+        if (field == wanted && wire == 2) {
+            std::span<const std::uint8_t> value;
+            REQUIRE(reader.readBytes(value));
+            return value;
+        }
+        REQUIRE(reader.skipField(wire));
+    }
+    FAIL("missing protobuf message field " << wanted);
+    return {};
+}
+
+} // namespace
+
+TEST_CASE("forward inline images are prepared before encoding group and private messages", "[forward-images]") {
+    const bool isGroup = GENERATE(true, false);
+    auto segments = onebot11::parseMessageJson(nlohmann::json::parse(
+        R"([{"type":"text","data":{"text":"with image"}},{"type":"image","data":{"file":"file:///fixture.png"}}])"),
+        false);
+    REQUIRE(segments.has_value());
+    REQUIRE(segments->size() == 2);
+    protocol::ForwardNode inlineNode;
+    inlineNode.content = std::move(*segments);
+    CHECK(inlineNode.content[1].preparedElems.empty());
+
+    codec::ProtoWriter fixture;
+    fixture.nestedField(8, [](auto& image) { image.stringField(2, "fixture-image"); }, true);
+    const auto imageElem = fixture.take();
+    auto raw = inlineNode.content[1];
+    raw.rawElem = imageElem;
+    auto ready = inlineNode.content[1];
+    ready.preparedElems = {imageElem};
+    protocol::ForwardNode cachedNode;
+    cachedNode.content = {raw, ready, inlineNode.content[1]};
+    // A reference must not trigger a new fetch, even if one cached segment
+    // lacks upload metadata. Already encoded elements remain intact.
+    inlineNode.content.push_back(ready);
+
+    std::function<void(runtime::detail::ForwardImageResult)> complete;
+    bool encoded = false;
+    runtime::detail::prepareForwardImages(
+        {std::move(inlineNode), std::move(cachedNode)}, {0},
+        [&](auto& image, auto done) {
+            REQUIRE_FALSE(static_cast<bool>(complete));
+            CHECK(image.fileId == "file:///fixture.png");
+            complete = [&image, &imageElem, done = std::move(done)](auto result) {
+                image.preparedElems = {imageElem};
+                done(std::move(result));
+            };
+        },
+        [&](auto prepared) {
+            REQUIRE(prepared.has_value());
+            CHECK(prepared->at(1).content[0].rawElem == imageElem);
+            CHECK(prepared->at(1).content[1].preparedElems.front() == imageElem);
+            CHECK(prepared->at(1).content[2].preparedElems.empty());
+            const auto request = protocol::buildLongMsgSendRequest(isGroup, "fixture-peer", isGroup ? 42 : 0, *prepared, 6);
+            const auto plain = protocol::gzipDecompress(messageField(messageField(request, 2), 4));
+            REQUIRE(plain.has_value());
+            const auto msg = messageField(messageField(messageField(*plain, 2), 2), 1);
+            const auto rich = messageField(messageField(msg, 3), 1);
+            codec::ProtoReader reader(rich);
+            std::uint32_t field = 0, wire = 0;
+            std::span<const std::uint8_t> elem;
+            REQUIRE(reader.nextField(field, wire));
+            REQUIRE(field == 2);
+            REQUIRE(reader.readBytes(elem));
+            auto text = messageField(messageField(elem, 1), 1);
+            CHECK(std::string(text.begin(), text.end()) == "with image");
+            for (int i = 0; i < 2; ++i) {
+                REQUIRE(reader.nextField(field, wire));
+                REQUIRE(field == 2);
+                REQUIRE(reader.readBytes(elem));
+                CHECK(std::vector<std::uint8_t>(elem.begin(), elem.end()) == imageElem);
+            }
+            CHECK(reader.done());
+            encoded = true;
+        });
+    CHECK_FALSE(encoded);
+    REQUIRE(static_cast<bool>(complete));
+    complete({});
+    CHECK(encoded);
+}
+
+TEST_CASE("forward image preparation stops instead of sending a text-only message", "[forward-images]") {
+    const bool uploadFails = GENERATE(true, false);
+    protocol::MessageSegment image;
+    image.kind = protocol::SegmentKind::Image;
+    protocol::ForwardNode node;
+    node.content = {protocol::MessageSegment::makeText("with image"), image, image};
+    int uploads = 0;
+    int completions = 0;
+    runtime::detail::prepareForwardImages(
+        {std::move(node)}, {0},
+        [&](auto&, auto done) {
+            ++uploads;
+            if (uploadFails) done(std::unexpected(std::string("fixture unavailable")));
+            else done({});
+        },
+        [&](auto result) {
+            ++completions;
+            REQUIRE_FALSE(result.has_value());
+            CHECK(result.error() == (uploadFails ? "forward image preparation failed: fixture unavailable"
+                                                 : "forward image upload returned no message elements"));
+        });
+    CHECK(uploads == 1);
+    CHECK(completions == 1);
 }
 
 TEST_CASE("forward card preserves metadata and preview text") {

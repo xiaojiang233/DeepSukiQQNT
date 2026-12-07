@@ -1,5 +1,7 @@
 #include "deepsuki/qqnt/runtime/media_pipeline.hpp"
 
+#include "forward_images.hpp"
+
 #include "deepsuki/qqnt/crypto/hash.hpp"
 #include "deepsuki/qqnt/net/resource_loader.hpp"
 #include "deepsuki/qqnt/onebot11/cq_codec.hpp"
@@ -394,6 +396,44 @@ void uploadPrivateFileBytes(
         });
 }
 
+void detail::prepareForwardImages(
+    std::vector<protocol::ForwardNode> nodes,
+    std::vector<std::size_t> inlineNodes,
+    ForwardImageUploader upload,
+    std::function<void(std::expected<std::vector<protocol::ForwardNode>, std::string>)> callback) {
+    auto state = std::make_shared<std::vector<protocol::ForwardNode>>(std::move(nodes));
+    std::vector<protocol::MessageSegment*> pending;
+    for (const auto index : inlineNodes) {
+        for (auto& part : (*state)[index].content) {
+            if (part.kind == protocol::SegmentKind::Image && part.preparedElems.empty() && part.rawElem.empty()) {
+                pending.push_back(&part);
+            }
+        }
+    }
+
+    auto step = std::make_shared<std::function<void()>>();
+    const std::weak_ptr<std::function<void()>> weakStep = step;
+    *step = [state, pending = std::move(pending), upload = std::move(upload),
+             callback = std::move(callback), weakStep, index = std::size_t{0}]() mutable {
+        if (index == pending.size()) {
+            callback(std::move(*state));
+            return;
+        }
+        auto* part = pending[index++];
+        // Keep the node storage alive until this upload's callback runs.
+        upload(*part, [step = weakStep.lock(), part, callback](ForwardImageResult result) {
+            if (!result.has_value()) {
+                callback(std::unexpected("forward image preparation failed: " + result.error()));
+            } else if (part->preparedElems.empty()) {
+                callback(std::unexpected(std::string("forward image upload returned no message elements")));
+            } else {
+                (*step)();
+            }
+        });
+    };
+    (*step)();
+}
+
 void prepareOutboundSegments(
     const std::shared_ptr<session::BotSession>& session,
     protocol::ChatType chatType,
@@ -486,6 +526,7 @@ void prepareOutboundSegments(
                 return;
             }
             std::vector<protocol::ForwardNode> nodes;
+            std::vector<std::size_t> inlineNodes;
             if (!seg.appPayload.empty()) {
                 auto json = nlohmann::json::parse(seg.appPayload, nullptr, false);
                 if (!json.is_array()) {
@@ -533,7 +574,10 @@ void prepareOutboundSegments(
                             callback(std::unexpected(parsed.error()));
                             return;
                         }
-                        if (node.content.empty()) node.content = std::move(*parsed);
+                        if (node.content.empty()) {
+                            node.content = std::move(*parsed);
+                            inlineNodes.push_back(nodes.size());
+                        }
                     }
                     if (node.name.empty()) node.name = std::to_string(node.uin);
                     nodes.push_back(std::move(node));
@@ -543,36 +587,48 @@ void prepareOutboundSegments(
                 callback(std::unexpected(std::string("forward message has no nodes")));
                 return;
             }
-            const std::uint32_t platform = session->clientProfile().osName == "Linux" ? 6U : 3U;
-            auto payload = protocol::buildLongMsgSendRequest(
-                chatType == protocol::ChatType::Group, peerUid, chatType == protocol::ChatType::Group ? peerUin : 0, nodes, platform);
-            sso(session, "trpc.group.long_msg_interface.MsgService.SsoSendLongMsg", std::move(payload),
-                [=, &seg, nodes = std::move(nodes)](auto body) mutable {
-                    if (!body.has_value()) {
-                        callback(std::unexpected(body.error()));
+            detail::prepareForwardImages(
+                std::move(nodes), std::move(inlineNodes),
+                [session, chatType, peerUin, peerUid](auto& part, auto done) {
+                    uploadRich(session, chatType == protocol::ChatType::Group, peerUin, peerUid, part, std::move(done));
+                },
+                [=, &seg](auto prepared) {
+                    if (!prepared.has_value()) {
+                        callback(std::unexpected(prepared.error()));
                         return;
                     }
-                    auto resId = protocol::parseLongMsgSendResponse(*body);
-                    if (!resId.has_value()) {
-                        callback(std::unexpected(resId.error()));
-                        return;
-                    }
+                    const bool isGroup = chatType == protocol::ChatType::Group;
+                    const std::uint32_t platform = session->clientProfile().osName == "Linux" ? 6U : 3U;
+                    auto payload = protocol::buildLongMsgSendRequest(
+                        isGroup, peerUid, isGroup ? peerUin : 0, *prepared, platform);
                     std::vector<std::string> previews;
-                    for (const auto& node : nodes) {
+                    for (const auto& node : *prepared) {
                         std::string line = node.name + ": ";
                         for (const auto& part : node.content) {
                             if (part.kind == protocol::SegmentKind::Text) line += part.text;
                         }
                         previews.push_back(std::move(line));
                     }
-                    seg.fileId = *resId;
-                    auto elem = protocol::buildForwardRichMsgElem(*resId, previews);
-                    if (elem.empty()) {
-                        callback(std::unexpected(std::string("could not build forward card")));
-                        return;
-                    }
-                    seg.preparedElems = {std::move(elem)};
-                    next();
+                    sso(session, "trpc.group.long_msg_interface.MsgService.SsoSendLongMsg", std::move(payload),
+                        [=, &seg, previews = std::move(previews)](auto body) {
+                            if (!body.has_value()) {
+                                callback(std::unexpected(body.error()));
+                                return;
+                            }
+                            auto resId = protocol::parseLongMsgSendResponse(*body);
+                            if (!resId.has_value()) {
+                                callback(std::unexpected(resId.error()));
+                                return;
+                            }
+                            auto elem = protocol::buildForwardRichMsgElem(*resId, previews);
+                            if (elem.empty()) {
+                                callback(std::unexpected(std::string("could not build forward card")));
+                                return;
+                            }
+                            seg.fileId = *resId;
+                            seg.preparedElems = {std::move(elem)};
+                            next();
+                        });
                 });
             return;
         }
