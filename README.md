@@ -115,7 +115,7 @@ docker compose logs -f qqnt
 
 #### 预编译包
 
-每个版本标签（如 `v0.2.6`）均在 Releases 提供下列压缩包及 `SHA256SUMS.txt`：
+每个版本标签（如 `v0.2.7`）均在 Releases 提供下列压缩包及 `SHA256SUMS.txt`：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
