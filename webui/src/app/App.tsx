@@ -422,7 +422,7 @@ export function App() {
 
   return (
     <SukiGlassProvider reduced={motion === "reduce"}>
-      <ToastProvider>
+      <ToastProvider theme={theme}>
       {authenticated ? (
         <StatusProvider>
           <Shell

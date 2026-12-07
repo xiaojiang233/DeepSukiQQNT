@@ -11,16 +11,19 @@ type ToastItem = { id: number; tone: ToastTone; title: string; detail?: string }
 type ToastContextValue = { push: (toast: Omit<ToastItem, "id">) => void };
 
 // Keep the rim and the stack animation, but never refract text through a notification.
-const toastOptics: GlassOptics = {
+const lightToastOptics: GlassOptics = {
   tintColor: "#fff7fc",
   borderColor: "#f1b9d7",
   borderAlpha: 0.45,
+};
+const darkToastOptics: GlassOptics = {
+  tintColor: "#241a32", borderColor: "#bd8eaf", borderAlpha: 0.52,
   dark: { tintColor: "#241a32", tint: 0.94, borderColor: "#bd8eaf", borderAlpha: 0.52 },
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({ children, theme }: { children: ReactNode; theme: "light" | "night" }) {
   const glass = useSukiGlass();
   const [toaster] = useState(() => createToaster<ReactNode>());
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -48,7 +51,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       {glass && <GlassToaster toaster={toaster} title="操作通知" labels={{ less: "收起", clear: "清除" }}
-        offset={20} className="suki-toaster" tint={0.93} optics={toastOptics} gather={false} />}
+        offset={20} className="suki-toaster" tint={0.93} optics={theme === "night" ? darkToastOptics : lightToastOptics} gather={false} />}
       <div className="toast-region" role="status" aria-live="polite">
         {items.map((item) => (
           <div key={item.id} className={`toast toast-${item.tone}`}>

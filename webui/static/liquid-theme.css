@@ -114,3 +114,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 @media (max-width:640px) {
   .suki-toaster { top:calc(env(safe-area-inset-top, 0px) + 72px) !important; }
 }
+/* The title bar remains readable even as the first lens settles. */
+[data-theme="night"] .suki-toaster [data-slot="toast-list"] > [data-glass-toast] { color:var(--text); }
+[data-theme="night"] .suki-toaster button[aria-label="收起"],
+[data-theme="night"] .suki-toaster button[aria-label="清除"] { color:var(--text); }
