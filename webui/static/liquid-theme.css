@@ -12,8 +12,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 .sidebar-brand { padding:.35rem .6rem 1rem; border-bottom:1px solid var(--separator); }
 .sidebar-brand .brand-mark { padding:.36rem; background:var(--surface-muted); border:1px solid var(--border); border-radius:.9rem; }
 .brand-text strong { font-size:1.02rem; letter-spacing:-.035em; }
-.brand-text span,.sidebar-footer-label { font:.61rem var(--font-mono); letter-spacing:.105em; color:var(--text-tertiary); }
-.sidebar-footer-label { padding:.1rem .6rem; }
+.brand-text span { font:.61rem var(--font-mono); letter-spacing:.105em; color:var(--text-tertiary); }
 .nav-group-label { font-size:.66rem; }
 .nav-item { font-size:.83rem; padding:.55rem .7rem; }
 .nav-item[aria-current="page"] { background:linear-gradient(108deg,var(--accent-soft),var(--surface-muted)); border-color:var(--border); }
@@ -70,7 +69,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 .suki-chat-tabs { justify-content:space-between; width:100%; }
 .suki-chat-tabs > button { flex:1; }
 .suki-chat-search { width:100%; }
-.suki-chat-search [data-glass-host] { background:var(--surface-muted); color:var(--text); border:1px solid var(--border); }
+.suki-chat-search [data-glass-host] { background:var(--surface-muted); color:var(--text); border:1px solid var(--separator); }
 .suki-chat-search [data-glass-host][data-state="open"] { box-shadow:var(--shadow-md); }
 .suki-chat-search input { background:transparent; border:0; box-shadow:none; padding:0; min-width:0; color:inherit; }
 .suki-chat-actions { color:var(--text); background:var(--surface-muted); }
@@ -103,7 +102,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 .log-filters .suki-input { min-height:48px; }
 .suki-tabs button:not(.nav-item) { background:transparent; border:0; }
 .suki-chat-search input:focus-visible { outline:none; }
-.suki-chat-search:has(input:focus-visible) [data-glass-host] { outline:2px solid var(--focus-ring); outline-offset:2px; }
+.suki-search-wrap:not([data-search-pointer]) .suki-chat-search:has(input:focus-visible) [data-glass-host] { outline:1px solid var(--focus-ring); outline-offset:1px; }
 .chat-list:has(.suki-chat-search [data-state="open"]) .chat-list-scroll { visibility:hidden; }
 .suki-chat-actions button { border:0; background:transparent; }
 

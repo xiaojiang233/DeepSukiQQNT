@@ -451,13 +451,21 @@ export function MessagesPage({
                 { value: "all", label: "全部" }, { value: "group", label: "群聊" }, { value: "private", label: "私聊" },
               ]} />
             {glass ? (
-              <GlassSearch className="suki-chat-search" material="tinted" tempo="quick" label="搜索已加载的会话"
-                placeholder="搜索已加载的会话" onQueryChange={setQuery} layers={searchLayers} limit={12}
-                empty="没有匹配的会话" onAction={(item, layer) => {
-                  if (layer.value === "private" || layer.value === "group") {
-                    openConversation({ kind: layer.value, peer: item.value, name: item.label });
-                  }
-                }} />
+              <div className="suki-search-wrap"
+                onPointerDownCapture={event => { event.currentTarget.dataset.searchPointer = ""; }}
+                onBlurCapture={event => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) delete event.currentTarget.dataset.searchPointer;
+                }}>
+                <GlassSearch className="suki-chat-search" material="tinted" tempo="quick"
+                  optics={{ outlineWidth: 0.7, outlineAlpha: 0.09, rim: 0.52 }}
+                  label="搜索已加载的会话"
+                  placeholder="搜索已加载的会话" onQueryChange={setQuery} layers={searchLayers} limit={12}
+                  empty="没有匹配的会话" onAction={(item, layer) => {
+                    if (layer.value === "private" || layer.value === "group") {
+                      openConversation({ kind: layer.value, peer: item.value, name: item.label });
+                    }
+                  }} />
+              </div>
             ) : (
               <input type="search" value={query} onChange={e => setQuery(e.target.value)}
                 placeholder="搜索已加载的会话" aria-label="搜索已加载的会话" />

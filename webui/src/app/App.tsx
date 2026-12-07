@@ -226,7 +226,6 @@ function Sidebar({
         onClick={() => onNavigate("about")}>
         <Info size={17} aria-hidden="true" />关于
       </button>
-      <div className="sidebar-footer-label">SESSION</div>
       <div className="sidebar-foot">
         <Avatar kind="user" id={accountId} label={nickname || "管"} size="sm" />
         <div className="sidebar-foot-text">
