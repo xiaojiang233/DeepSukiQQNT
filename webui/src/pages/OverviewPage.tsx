@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  ArrowUpRight,
+  Sparkles,
   KeyRound,
   MessageSquare,
   Network,
@@ -14,6 +16,7 @@ import {
 import { api } from "../api/endpoints";
 import { describeError } from "../api/client";
 import type { ConversationTarget } from "../api/types";
+import { SukiGlassAction, SukiGlassCard } from "../components/SukiGlass";
 import { Avatar } from "../components/Avatar";
 import { EmptyState, ErrorState, SkeletonRows } from "../components/States";
 import { Panel, Pill, Tag, type Tone } from "../components/Ui";
@@ -221,6 +224,29 @@ export function OverviewPage({
           </button>
         </div>
       )}
+
+
+      <section className="suki-hero" aria-labelledby="suki-hero-heading">
+        <div className="suki-hero-art" aria-hidden="true" />
+        <div className="suki-hero-copy">
+          <div className="suki-kicker"><Sparkles size={14} aria-hidden="true" /> SAKURA OPERATIONS</div>
+          <h2 id="suki-hero-heading">运行总览<span>。</span></h2>
+          <p>在一处掌握 QQ 会话、OneBot 连接与签名服务。</p>
+          <div className="suki-hero-actions">
+            <SukiGlassAction icon={<ArrowUpRight size={16} aria-hidden="true" />}
+              onClick={() => onNavigate(status?.qq === "online" ? "messages" : "login")}>
+              {status?.qq === "online" ? "打开消息中心" : "打开 QQ 登录"}
+            </SukiGlassAction>
+            <button type="button" className="suki-hero-link" onClick={() => onNavigate("logs")}>查看运行日志</button>
+          </div>
+        </div>
+        <SukiGlassCard className="suki-signal">
+          <span className="suki-signal-id">01 / LIVE STATUS</span>
+          <strong>{status === null ? "等待状态" : status.qq === "online" ? "会话在线" : status.qq === "offline" ? "会话离线" : "状态未知"}</strong>
+          <span className="suki-signal-meta"><span data-online={status?.qq === "online"} /> 观测于 {observed}</span>
+        </SukiGlassCard>
+      </section>
+      <div className="suki-section-label"><span>系统状态</span><small>01 / HEALTH</small></div>
 
       <section className="status-grid" aria-label="服务状态">
         {tiles.map((tile) => {

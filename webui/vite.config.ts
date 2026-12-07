@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { execFileSync } from "node:child_process";
 
@@ -13,7 +14,7 @@ const dirty = gitCommit ? Boolean(git(["status", "--porcelain", "--untracked-fil
   : process.env.DEEPSUKI_BUILD_DIRTY === "1";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   define: { __BUILD_COMMIT__: JSON.stringify(commit), __BUILD_DIRTY__: JSON.stringify(dirty) },
   base: "/",
   build: { outDir: "dist", emptyOutDir: true },

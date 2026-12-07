@@ -6,6 +6,7 @@ import { describeError, onUnauthorized, setCsrfToken } from "../api/client";
 import type { ConversationTarget } from "../api/types";
 import { Avatar } from "../components/Avatar";
 import { ToastProvider } from "../components/Toast";
+import { SukiGlassAction, SukiGlassProvider } from "../components/SukiGlass";
 import { Pill } from "../components/Ui";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePreference } from "../hooks/usePreference";
@@ -152,14 +153,13 @@ function Topbar({
           <RefreshCw size={14} aria-hidden="true" />
           <span className="hide-mobile">刷新状态</span>
         </button>
-        <button
-          type="button"
-          className="btn btn-ghost btn-icon"
+        <SukiGlassAction
+          variant="plain"
           onClick={onToggleTheme}
           aria-label={theme === "night" ? "切换到樱日主题" : "切换到樱夜主题"}
         >
-          {theme === "night" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-        </button>
+          {theme === "night" ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+        </SukiGlassAction>
       </div>
     </header>
   );
@@ -190,7 +190,7 @@ function Sidebar({
         </div>
         <div className="brand-text">
           <strong>DeepSuki</strong>
-          <span>QQNT 控制台</span>
+          <span>QQNT CONSOLE</span>
         </div>
       </div>
 
@@ -225,6 +225,7 @@ function Sidebar({
         onClick={() => onNavigate("about")}>
         <Info size={17} aria-hidden="true" />关于
       </button>
+      <div className="sidebar-footer-label">SESSION</div>
       <div className="sidebar-foot">
         <Avatar kind="user" id={accountId} label={nickname || "管"} size="sm" />
         <div className="sidebar-foot-text">
@@ -351,6 +352,7 @@ function Shell({
           onToggleTheme={onToggleTheme}
         />
         <main id="main" className="page" tabIndex={-1}>
+          <div key={page} className={`page-content page-content--${page}`}>
           {!online && !pageVisibleOffline(page) ? (
             status === null ? (
               <p className="muted" role="status">
@@ -362,6 +364,7 @@ function Shell({
           ) : (
             content
           )}
+          </div>
         </main>
       </div>
     </div>
@@ -418,6 +421,7 @@ export function App() {
 
   return (
     <ToastProvider>
+      <SukiGlassProvider reduced={motion === "reduce"}>
       {authenticated ? (
         <StatusProvider>
           <Shell
@@ -431,6 +435,7 @@ export function App() {
       ) : (
         <AuthScreen onAuthenticated={() => setAuthenticated(true)} />
       )}
+      </SukiGlassProvider>
     </ToastProvider>
   );
 }
