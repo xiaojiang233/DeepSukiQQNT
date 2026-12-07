@@ -110,7 +110,7 @@
 
 /* Form controls */
 
-input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(:where(.suki-input input, .suki-chat-search input)),
 select,
 textarea {
   width: 100%;

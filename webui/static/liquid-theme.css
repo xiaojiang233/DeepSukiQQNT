@@ -72,7 +72,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 .suki-chat-search { width:100%; }
 .suki-chat-search [data-glass-host] { background:var(--surface-muted); color:var(--text); border:1px solid var(--border); }
 .suki-chat-search [data-glass-host][data-state="open"] { box-shadow:var(--shadow-md); }
-.suki-chat-search input { background:transparent; border:0; box-shadow:none; padding:0; }
+.suki-chat-search input { background:transparent; border:0; box-shadow:none; padding:0; min-width:0; color:inherit; }
 .suki-chat-actions { color:var(--text); background:var(--surface-muted); }
 .suki-chat-actions [aria-expanded="true"] { color:var(--accent-soft-text); }
 .suki-select { width:100%; }
@@ -84,7 +84,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 .suki-switch-row > :last-child { flex:none; }
 .suki-confirm-body { max-height:min(44vh,22rem); overflow:auto; }
 [data-theme="night"] [data-glass-popup][data-glass-off] { background:var(--surface); border-color:var(--border); color:var(--text); }
-.suki-toaster { width:min(22.5rem,calc(100vw - 2.5rem)); }
+.suki-toaster { width:min(22.5rem,calc(100vw - 2.5rem)); top:calc(env(safe-area-inset-top, 0px) + 94px) !important; }
 @media(max-width:740px) {
   .suki-hero-cards { align-self:stretch; grid-template-columns:1fr 1fr; gap:.48rem; }
   .suki-hero-cards .suki-signal,.suki-hero-cards .suki-signal--event { display:grid; gap:.25rem; width:auto; margin:0; padding:.6rem .55rem; }
@@ -97,11 +97,20 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 .suki-button.btn-icon { min-width:32px; min-height:32px; }
 .suki-button:focus-visible { outline-offset:3px; }
 .suki-input { background:var(--surface-muted); color:var(--text); border:1px solid var(--border); width:100%; }
-.suki-input input { border:none; box-shadow:none; background:transparent; }
+.suki-input input { border:0; box-shadow:none; background:transparent; padding:0; min-width:0; color:inherit; }
 .suki-input input:focus-visible { outline:none; }
-.suki-input:focus-within { outline:2px solid var(--focus-ring); outline-offset:2px; }
+.suki-input:has(input:focus-visible) { outline:2px solid var(--focus-ring); outline-offset:2px; }
 .log-filters .suki-input { min-height:48px; }
 .suki-tabs button:not(.nav-item) { background:transparent; border:0; }
 .suki-chat-search input:focus-visible { outline:none; }
-.suki-chat-search:focus-within [data-glass-host] { outline:1px solid var(--border-strong); outline-offset:2px; }
+.suki-chat-search:has(input:focus-visible) [data-glass-host] { outline:2px solid var(--focus-ring); outline-offset:2px; }
+.chat-list:has(.suki-chat-search [data-state="open"]) .chat-list-scroll { visibility:hidden; }
 .suki-chat-actions button { border:0; background:transparent; }
+
+/* The secret field keeps its native input; leave room for the adjacent visibility control. */
+.secret-field .inline-actions { flex-wrap:nowrap; }
+.secret-field .inline-actions > input { flex:1; min-width:0; width:auto; }
+.secret-field .inline-actions > button { flex:none; }
+@media (max-width:640px) {
+  .suki-toaster { top:calc(env(safe-area-inset-top, 0px) + 72px) !important; }
+}
