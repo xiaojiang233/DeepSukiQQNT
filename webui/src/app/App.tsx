@@ -128,7 +128,7 @@ function Topbar({
   const connected = status?.event_stream === true;
 
   return (
-    <header className="topbar glass">
+    <header className="topbar">
       <div className="inline-actions">
         <SukiButton type="button" className="btn btn-ghost btn-icon only-mobile" onClick={onOpenMenu} aria-label="打开导航菜单">
           <Menu size={18} aria-hidden="true" />
