@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AtSign, ImagePlus, Info, RefreshCw, Send, Sticker, X } from "lucide-react";
+import { ArrowLeft, AtSign, ImagePlus, Info, RefreshCw, Send, Users, MessageCircle, Sticker, X } from "lucide-react";
 import { api } from "../api/endpoints";
 import { ApiError, describeError, isAbort, toApiError } from "../api/client";
 import type { Conversation, ConversationTarget, Cursor, GroupMember, Message, Segment } from "../api/types";
+import { SukiInput, SukiTabs } from "../components/SukiControls";
+import { useSukiGlass, SukiButton } from "../components/SukiGlass";
+import { GlassSearch, type GlassSearchLayer } from "../components/liquid-glass/glass-search";
+import { GlassButtonGroup, GlassButtonGroupItem } from "../components/liquid-glass/glass-button-group";
 import { MessageBody } from "../components/MessageBody";
 import { searchFaces } from "../data/faces";
 import { Avatar } from "../components/Avatar";
@@ -73,6 +77,8 @@ export function MessagesPage({
   const [view, setView] = useState<"list" | "chat">("list");
   const [infoOpen, setInfoOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [chatKind, setChatKind] = useState<"all" | "group" | "private">("all");
+  const glass = useSukiGlass();
 
   const [page, setPage] = useState<PageState | null>(null);
   const [pageError, setPageError] = useState<{ key: string; error: ApiError } | null>(null);
@@ -369,13 +375,26 @@ export function MessagesPage({
   };
 
   const filtered = useMemo(() => {
-    const items = conversations.data?.items ?? [];
+    const items = (conversations.data?.items ?? []).filter(item => chatKind === "all" || item.kind === chatKind);
     const keyword = query.trim().toLowerCase();
     if (!keyword) return items;
     return items.filter(
       (item: Conversation) => item.name.toLowerCase().includes(keyword) || item.peer.includes(keyword),
     );
-  }, [conversations.data, query]);
+  }, [conversations.data, query, chatKind]);
+
+  const searchLayers = useMemo<GlassSearchLayer[]>(() => {
+    const kinds = [
+      { value: "group", label: "群聊", icon: <Users aria-hidden="true" /> },
+      { value: "private", label: "私聊", icon: <MessageCircle aria-hidden="true" /> },
+    ] as const;
+    return kinds.filter(layer => chatKind === "all" || chatKind === layer.value).map(layer => ({
+      ...layer,
+      items: (conversations.data?.items ?? []).filter(item => item.kind === layer.value).map(item => ({
+        value: item.peer, label: item.name || item.peer, keywords: [item.peer], description: layer.label,
+      })),
+    }));
+  }, [conversations.data, chatKind]);
 
   const grouped = useMemo(() => {
     const rows: { key: string; label: string; items: Message[] }[] = [];
@@ -418,22 +437,31 @@ export function MessagesPage({
           <div className="chat-list-head">
             <div className="row-between">
               <h2>会话</h2>
-              <button
+              <SukiButton
                 type="button"
                 className="btn btn-ghost btn-icon"
                 onClick={conversations.reload}
                 aria-label="刷新会话列表"
               >
                 <RefreshCw size={15} aria-hidden="true" />
-              </button>
+              </SukiButton>
             </div>
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索已加载的会话"
-              aria-label="搜索已加载的会话"
-            />
+            <SukiTabs<"all" | "private" | "group"> aria-label="会话类型" value={chatKind}
+              onValueChange={setChatKind} className="suki-chat-tabs" options={[
+                { value: "all", label: "全部" }, { value: "group", label: "群聊" }, { value: "private", label: "私聊" },
+              ]} />
+            {glass ? (
+              <GlassSearch className="suki-chat-search" material="tinted" tempo="quick" label="搜索已加载的会话"
+                placeholder="搜索已加载的会话" onQueryChange={setQuery} layers={searchLayers} limit={12}
+                empty="没有匹配的会话" onAction={(item, layer) => {
+                  if (layer.value === "private" || layer.value === "group") {
+                    openConversation({ kind: layer.value, peer: item.value, name: item.label });
+                  }
+                }} />
+            ) : (
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+                placeholder="搜索已加载的会话" aria-label="搜索已加载的会话" />
+            )}
           </div>
           <div className="chat-list-scroll">
             {conversations.loading && !conversations.data ? (
@@ -479,14 +507,14 @@ export function MessagesPage({
           {current ? (
             <>
               <header className="chat-head">
-                <button
+                <SukiButton
                   type="button"
                   className="btn btn-ghost btn-icon only-mobile"
                   onClick={() => setView("list")}
                   aria-label="返回会话列表"
                 >
                   <ArrowLeft size={18} aria-hidden="true" />
-                </button>
+                </SukiButton>
                 <Avatar kind={current.kind === "group" ? "group" : "user"} id={current.peer} label={current.name} />
                 <div className="chat-head-text">
                   <strong>{current.name || current.peer}</strong>
@@ -494,7 +522,18 @@ export function MessagesPage({
                     {current.kind === "group" ? "群聊" : "私聊"} · {current.peer}
                   </span>
                 </div>
-                <button
+                {glass ? (
+                  <GlassButtonGroup className="suki-chat-actions" size="md" aria-label="当前会话操作">
+                    <GlassButtonGroupItem aria-label="同步近期消息" title="同步近期消息" disabled={syncing} onClick={() => void syncHistory()}>
+                      <RefreshCw aria-hidden="true" />
+                    </GlassButtonGroupItem>
+                    <GlassButtonGroupItem aria-label="会话信息" title="会话信息" aria-expanded={infoOpen} aria-controls="chat-side-panel"
+                      onClick={() => setInfoOpen(open => !open)}>
+                      <Info aria-hidden="true" />
+                    </GlassButtonGroupItem>
+                  </GlassButtonGroup>
+                ) : (<>
+                <SukiButton
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => void syncHistory()}
@@ -502,8 +541,8 @@ export function MessagesPage({
                 >
                   {syncing && <span className="spinner" aria-hidden="true" />}
                   同步近期消息
-                </button>
-                <button
+                </SukiButton>
+                <SukiButton
                   type="button"
                   className={infoOpen ? "btn btn-ghost btn-icon chat-info-toggle is-active" : "btn btn-ghost btn-icon chat-info-toggle"}
                   onClick={() => setInfoOpen((open) => !open)}
@@ -512,7 +551,8 @@ export function MessagesPage({
                   aria-controls="chat-side-panel"
                 >
                   <Info size={16} aria-hidden="true" />
-                </button>
+                </SukiButton>
+                </>)}
               </header>
 
               <div className="chat-stage">
@@ -525,7 +565,7 @@ export function MessagesPage({
                 }}
               >
                 {hasMoreOlder && (
-                  <button
+                  <SukiButton
                     type="button"
                     className="btn btn-secondary btn-sm"
                     style={{ alignSelf: "center" }}
@@ -533,7 +573,7 @@ export function MessagesPage({
                     disabled={loadingOlder}
                   >
                     {loadingOlder ? "加载中…" : "加载更早的消息"}
-                  </button>
+                  </SukiButton>
                 )}
 
                 {pageLoading && !activePage && messages.length === 0 ? (
@@ -613,7 +653,7 @@ export function MessagesPage({
                       {item.state !== "sending" && (
                         <div className="inline-actions">
                           <span className="faint">{item.error}</span>
-                          <button
+                          <SukiButton
                             type="button"
                             className="btn btn-link"
                             onClick={() =>
@@ -621,14 +661,14 @@ export function MessagesPage({
                             }
                           >
                             {item.state === "failed" ? "重试" : "再次发送（可能重复）"}
-                          </button>
-                          <button
+                          </SukiButton>
+                          <SukiButton
                             type="button"
                             className="btn btn-link"
                             onClick={() => setPendingSends((items) => items.filter((entry) => entry.id !== item.id))}
                           >
                             移除
-                          </button>
+                          </SukiButton>
                         </div>
                       )}
                     </div>
@@ -648,38 +688,38 @@ export function MessagesPage({
                     {reply && (
                       <span className="composer-chip">
                         <span className="truncate">回复 {reply.name}：{reply.text}</span>
-                        <button type="button" className="btn btn-ghost btn-icon" onClick={() => setReply(null)} aria-label="取消回复">
+                        <SukiButton type="button" className="btn btn-ghost btn-icon" onClick={() => setReply(null)} aria-label="取消回复">
                           <X size={14} aria-hidden="true" />
-                        </button>
+                        </SukiButton>
                       </span>
                     )}
                     {mentions.map((mention) => (
                       <span className="composer-chip" key={mention.qq}>
                         <span className="truncate">{atLabel(mention.qq, mention.name)}</span>
-                        <button
+                        <SukiButton
                           type="button"
                           className="btn btn-ghost btn-icon"
                           onClick={() => setMentions((items) => items.filter((item) => item.qq !== mention.qq))}
                           aria-label={`移除${atLabel(mention.qq, mention.name)}`}
                         >
                           <X size={14} aria-hidden="true" />
-                        </button>
+                        </SukiButton>
                       </span>
                     ))}
                     {image && (
                       <span className="chat-attachment">
                         <img src={image.preview} alt="待发送图片预览" />
                         <span className="truncate">{image.name}</span>
-                        <button type="button" className="btn btn-ghost btn-icon" onClick={() => setImage(null)} aria-label="移除图片">
+                        <SukiButton type="button" className="btn btn-ghost btn-icon" onClick={() => setImage(null)} aria-label="移除图片">
                           <X size={14} aria-hidden="true" />
-                        </button>
+                        </SukiButton>
                       </span>
                     )}
                   </div>
                 )}
                 {picker === "face" && (
                   <div className="picker-panel" id="face-picker">
-                    <input
+                    <SukiInput
                       type="search"
                       value={faceQuery}
                       onChange={(event) => setFaceQuery(event.target.value)}
@@ -711,7 +751,7 @@ export function MessagesPage({
                 )}
                 {picker === "at" && current.kind === "group" && (
                   <div className="picker-panel" id="mention-picker">
-                    <input
+                    <SukiInput
                       type="search"
                       value={memberQuery}
                       onChange={(event) => setMemberQuery(event.target.value)}
@@ -825,7 +865,7 @@ export function MessagesPage({
                         }}
                       />
                     </label>
-                    <button
+                    <SukiButton
                       type="button"
                       className={picker === "face" ? "btn btn-secondary btn-sm is-active" : "btn btn-secondary btn-sm"}
                       aria-expanded={picker === "face"}
@@ -834,9 +874,9 @@ export function MessagesPage({
                     >
                       <Sticker size={14} aria-hidden="true" />
                       表情
-                    </button>
+                    </SukiButton>
                     {current.kind === "group" && (
-                      <button
+                      <SukiButton
                         type="button"
                         className={picker === "at" ? "btn btn-secondary btn-sm is-active" : "btn btn-secondary btn-sm"}
                         aria-expanded={picker === "at"}
@@ -845,17 +885,17 @@ export function MessagesPage({
                       >
                         <AtSign size={14} aria-hidden="true" />
                         @
-                      </button>
+                      </SukiButton>
                     )}
                   </div>
                   <div className="inline-actions">
                     <span className="faint">
                       {text.length}/4000 · 单张图片不超过 {Math.round(MAX_IMAGE_BYTES / 1024 / 1024)} MB
                     </span>
-                    <button type="submit" className="btn btn-primary" disabled={offline || !draftReady}>
+                    <SukiButton type="submit" className="btn btn-primary" disabled={offline || !draftReady}>
                       <Send size={14} aria-hidden="true" />
                       发送
-                    </button>
+                    </SukiButton>
                   </div>
                 </div>
               </form>
@@ -898,15 +938,15 @@ export function MessagesPage({
                   </p>
                 </div>
                 <div className="stack">
-                  <button
+                  <SukiButton
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => void syncHistory()}
                     disabled={syncing}
                   >
                     同步近期消息
-                  </button>
-                  <button
+                  </SukiButton>
+                  <SukiButton
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={reloadPage}
@@ -914,7 +954,7 @@ export function MessagesPage({
                   >
                     <RefreshCw size={14} aria-hidden="true" />
                     刷新当前会话
-                  </button>
+                  </SukiButton>
                 </div>
                 <div className="inline-actions">
                   <Tag>{current.kind === "group" ? "群聊" : "私聊"}</Tag>

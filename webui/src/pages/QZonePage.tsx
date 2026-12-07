@@ -1,3 +1,5 @@
+import { SukiTabs } from "../components/SukiControls";
+import { SukiButton } from "../components/SukiGlass";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, MessageCircle, RefreshCw, Trash2, X } from "lucide-react";
 import { api, zoneThumbnailPath } from "../api/endpoints";
@@ -249,23 +251,12 @@ export function QZonePage() {
                 }}
               />
             </label>
-            <div className="segmented" role="group" aria-label="可见范围">
-              {VISIBILITY_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={visibility === option.value}
-                  disabled={offline || publishBusy}
-                  onClick={() => setVisibility(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <SukiTabs aria-label="可见范围" value={visibility} options={VISIBILITY_OPTIONS}
+              disabled={offline || publishBusy} onValueChange={setVisibility} />
             <span className="zone-count">
               {text.length > 0 ? `${text.length}/4000` : images.length > 0 ? formatBytes(totalImageBytes) : ""}
             </span>
-            <button
+            <SukiButton
               type="button"
               className="btn btn-primary"
               disabled={offline || publishBusy || (!text.trim() && images.length === 0)}
@@ -273,14 +264,14 @@ export function QZonePage() {
             >
               {publishBusy && <span className="spinner" aria-hidden="true" />}
               发表
-            </button>
+            </SukiButton>
           </div>
         </section>
 
         <section className="zone-stream" aria-label="动态">
           <div className="zone-stream-head">
             <h2>动态</h2>
-            <button
+            <SukiButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => void loadFeed(0, true)}
@@ -288,7 +279,7 @@ export function QZonePage() {
             >
               <RefreshCw size={14} aria-hidden="true" />
               刷新
-            </button>
+            </SukiButton>
           </div>
 
           {feedLoading && items.length === 0 ? (
@@ -322,7 +313,7 @@ export function QZonePage() {
                     {post.content && <p className="zone-post-text">{post.content}</p>}
                     {post.images.length > 0 && <FeedPhotos images={post.images} />}
                     <div className="zone-actions">
-                      <button
+                      <SukiButton
                         type="button"
                         className="btn btn-ghost btn-sm"
                         aria-expanded={openComment === post.tid}
@@ -333,8 +324,8 @@ export function QZonePage() {
                       >
                         <MessageCircle size={14} aria-hidden="true" />
                         评论{post.comments.length > 0 ? ` ${post.comments.length}` : ""}
-                      </button>
-                      <button
+                      </SukiButton>
+                      <SukiButton
                         type="button"
                         className="btn btn-ghost btn-sm"
                         disabled={offline || postBusy}
@@ -342,7 +333,7 @@ export function QZonePage() {
                       >
                         <Trash2 size={14} aria-hidden="true" />
                         删除
-                      </button>
+                      </SukiButton>
                     </div>
                     {(post.comments.length > 0 || openComment === post.tid) && (
                       <div className="zone-comments">
@@ -376,13 +367,13 @@ export function QZonePage() {
                               disabled={offline || postBusy}
                               onChange={(event) => setCommentText(event.target.value)}
                             />
-                            <button
+                            <SukiButton
                               type="submit"
                               className="btn btn-primary btn-sm"
                               disabled={offline || postBusy || !commentText.trim()}
                             >
                               发表
-                            </button>
+                            </SukiButton>
                           </form>
                         )}
                       </div>
@@ -394,7 +385,7 @@ export function QZonePage() {
           )}
 
           {hasMore && items.length > 0 && (
-            <button
+            <SukiButton
               type="button"
               className="btn btn-secondary"
               disabled={loadingMore}
@@ -402,7 +393,7 @@ export function QZonePage() {
             >
               {loadingMore && <span className="spinner" aria-hidden="true" />}
               更多说说
-            </button>
+            </SukiButton>
           )}
         </section>
       </div>

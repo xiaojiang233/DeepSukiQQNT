@@ -6,7 +6,7 @@ import { describeError, onUnauthorized, setCsrfToken } from "../api/client";
 import type { ConversationTarget } from "../api/types";
 import { Avatar } from "../components/Avatar";
 import { ToastProvider } from "../components/Toast";
-import { SukiGlassAction, SukiGlassProvider } from "../components/SukiGlass";
+import { SukiGlassAction, SukiGlassProvider, SukiButton } from "../components/SukiGlass";
 import { Pill } from "../components/Ui";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePreference } from "../hooks/usePreference";
@@ -44,6 +44,7 @@ function useAppearance() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme;
+    root.classList.toggle("dark", theme === "night");
     if (motion === "reduce") root.dataset.motion = "reduce";
     else delete root.dataset.motion;
   }, [theme, motion]);
@@ -74,7 +75,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
 
   return (
     <main className="auth">
-      <section className="auth-card glass">
+      <section className="auth-card glass" data-glass-skip="">
         <div className="brand-mark" aria-hidden="true">
           <img src={qqntIcon} alt="" />
         </div>
@@ -100,10 +101,10 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
               {error}
             </p>
           )}
-          <button type="submit" className="btn btn-primary btn-block" disabled={busy || !password}>
+          <SukiButton type="submit" className="btn btn-primary btn-block" disabled={busy || !password}>
             {busy && <span className="spinner" aria-hidden="true" />}
             进入控制台
-          </button>
+          </SukiButton>
         </form>
         <p className="auth-foot">单管理员 · 默认只监听本机回环</p>
       </section>
@@ -129,9 +130,9 @@ function Topbar({
   return (
     <header className="topbar glass">
       <div className="inline-actions">
-        <button type="button" className="btn btn-ghost btn-icon only-mobile" onClick={onOpenMenu} aria-label="打开导航菜单">
+        <SukiButton type="button" className="btn btn-ghost btn-icon only-mobile" onClick={onOpenMenu} aria-label="打开导航菜单">
           <Menu size={18} aria-hidden="true" />
-        </button>
+        </SukiButton>
         <div className="topbar-title">
           <h1>{meta.label}</h1>
           <p>{meta.description}</p>
@@ -143,7 +144,7 @@ function Topbar({
             {status === null ? "事件流未知" : connected ? "事件流已连接" : "事件流未连接"}
           </Pill>
         </span>
-        <button
+        <SukiButton
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={reload}
@@ -152,7 +153,7 @@ function Topbar({
         >
           <RefreshCw size={14} aria-hidden="true" />
           <span className="hide-mobile">刷新状态</span>
-        </button>
+        </SukiButton>
         <SukiGlassAction
           variant="plain"
           onClick={onToggleTheme}
@@ -232,9 +233,9 @@ function Sidebar({
           <strong>{nickname || "管理员"}</strong>
           <span>{accountId ? `QQ ${accountId}` : "未获取账号"}</span>
         </div>
-        <button type="button" className="btn btn-ghost btn-icon" onClick={onLogout} aria-label="退出登录">
+        <SukiButton type="button" className="btn btn-ghost btn-icon" onClick={onLogout} aria-label="退出登录">
           <LogOut size={16} aria-hidden="true" />
-        </button>
+        </SukiButton>
       </div>
     </aside>
   );
@@ -304,7 +305,7 @@ function Shell({
       case "contacts":
         return <ContactsPage onNavigate={go} onOpenConversation={openConversation} />;
       case "network":
-        return <NetworkPage />;
+        return <NetworkPage theme={theme} />;
       case "qsign":
         return <QSignPage />;
       case "qzone":
@@ -420,8 +421,8 @@ export function App() {
   }
 
   return (
-    <ToastProvider>
-      <SukiGlassProvider reduced={motion === "reduce"}>
+    <SukiGlassProvider reduced={motion === "reduce"}>
+      <ToastProvider>
       {authenticated ? (
         <StatusProvider>
           <Shell
@@ -435,7 +436,7 @@ export function App() {
       ) : (
         <AuthScreen onAuthenticated={() => setAuthenticated(true)} />
       )}
-      </SukiGlassProvider>
-    </ToastProvider>
+      </ToastProvider>
+    </SukiGlassProvider>
   );
 }

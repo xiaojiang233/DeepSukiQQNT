@@ -492,11 +492,8 @@ export function followGlass(root: Element) {
   })
 }
 
-/** Injects GLASS_CSS once (React 19 hoists and dedupes `<style href precedence>`). */
-// DeepSuki: the same rules ship as a static asset for style-src 'self'.
-export function GlassStyles() {
-  return null
-}
+// DeepSuki: rules are bundled as a same-origin stylesheet for style-src 'self'.
+export function GlassStyles() { return null }
 
 export function GlassLayer({
   material = 'clear',

@@ -16,7 +16,7 @@ import {
 import { api } from "../api/endpoints";
 import { describeError } from "../api/client";
 import type { ConversationTarget } from "../api/types";
-import { SukiGlassAction, SukiGlassCard } from "../components/SukiGlass";
+import { SukiGlassAction, SukiGlassCard, SukiButton } from "../components/SukiGlass";
 import { Avatar } from "../components/Avatar";
 import { EmptyState, ErrorState, SkeletonRows } from "../components/States";
 import { Panel, Pill, Tag, type Tone } from "../components/Ui";
@@ -202,10 +202,10 @@ export function OverviewPage({
             <strong className="banner-title">无法读取运行状态</strong>
             {describeError(error)}。下方各项显示为“未知”，不代表服务正常。
           </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={reload}>
+          <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={reload}>
             <RefreshCw size={14} aria-hidden="true" />
             重试
-          </button>
+          </SukiButton>
         </div>
       )}
 
@@ -219,9 +219,9 @@ export function OverviewPage({
               ? "消息收发和空间操作在登录前不可用。"
               : "OneBot 不可达，页面不会把未知状态当作正常。"}
           </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("login")}>
+          <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("login")}>
             打开 QQ 登录
-          </button>
+          </SukiButton>
         </div>
       )}
 
@@ -240,11 +240,18 @@ export function OverviewPage({
             <button type="button" className="suki-hero-link" onClick={() => onNavigate("logs")}>查看运行日志</button>
           </div>
         </div>
+        <div className="suki-hero-cards">
+        <SukiGlassCard className="suki-signal suki-signal--event">
+          <span className="suki-signal-id">02 / EVENT STREAM</span>
+          <strong>{status === null ? "状态未知" : status.event_stream ? "事件流已连接" : "事件流未连接"}</strong>
+          <span className="suki-signal-meta"><span data-online={status?.event_stream === true} /> OneBot 事件订阅</span>
+        </SukiGlassCard>
         <SukiGlassCard className="suki-signal">
           <span className="suki-signal-id">01 / LIVE STATUS</span>
           <strong>{status === null ? "等待状态" : status.qq === "online" ? "会话在线" : status.qq === "offline" ? "会话离线" : "状态未知"}</strong>
           <span className="suki-signal-meta"><span data-online={status?.qq === "online"} /> 观测于 {observed}</span>
         </SukiGlassCard>
+        </div>
       </section>
       <div className="suki-section-label"><span>系统状态</span><small>01 / HEALTH</small></div>
 
@@ -274,33 +281,33 @@ export function OverviewPage({
           <div>
             <h2>快捷操作</h2>
           </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={reload} disabled={loading}>
+          <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={reload} disabled={loading}>
             <RefreshCw size={14} aria-hidden="true" />
             刷新状态
-          </button>
+          </SukiButton>
         </div>
         <div className="panel-body">
           <div className="quick-actions">
-            <button type="button" className="btn btn-primary" onClick={() => onNavigate("messages")}>
+            <SukiButton type="button" className="btn btn-primary" onClick={() => onNavigate("messages")}>
               <MessageSquare size={16} aria-hidden="true" />
               打开消息中心
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => onNavigate("login")}>
+            </SukiButton>
+            <SukiButton type="button" className="btn btn-secondary" onClick={() => onNavigate("login")}>
               <QrCode size={16} aria-hidden="true" />
               QQ 登录
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => onNavigate("network")}>
+            </SukiButton>
+            <SukiButton type="button" className="btn btn-secondary" onClick={() => onNavigate("network")}>
               <Network size={16} aria-hidden="true" />
               网络配置
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => onNavigate("qsign")}>
+            </SukiButton>
+            <SukiButton type="button" className="btn btn-secondary" onClick={() => onNavigate("qsign")}>
               <KeyRound size={16} aria-hidden="true" />
               签名服务
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => onNavigate("logs")}>
+            </SukiButton>
+            <SukiButton type="button" className="btn btn-secondary" onClick={() => onNavigate("logs")}>
               <ScrollText size={16} aria-hidden="true" />
               运行日志
-            </button>
+            </SukiButton>
           </div>
         </div>
       </section>
@@ -309,9 +316,9 @@ export function OverviewPage({
         <Panel
           title="最近会话"
           actions={
-            <button type="button" className="btn btn-link" onClick={() => onNavigate("messages")}>
+            <SukiButton type="button" className="btn btn-link" onClick={() => onNavigate("messages")}>
               查看全部
-            </button>
+            </SukiButton>
           }
           bodyClassName="tight"
         >
@@ -324,9 +331,9 @@ export function OverviewPage({
               title="还没有会话"
               description="收到消息或同步历史后，会话会出现在这里。"
               action={
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("contacts")}>
+                <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("contacts")}>
                   从联系人发起会话
-                </button>
+                </SukiButton>
               }
             />
           ) : (
@@ -401,9 +408,9 @@ export function OverviewPage({
           <Panel
             title="最近事件"
             actions={
-              <button type="button" className="btn btn-link" onClick={() => onNavigate("logs")}>
+              <SukiButton type="button" className="btn btn-link" onClick={() => onNavigate("logs")}>
                 全部日志
-              </button>
+              </SukiButton>
             }
             bodyClassName="tight"
           >

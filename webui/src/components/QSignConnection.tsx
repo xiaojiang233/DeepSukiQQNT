@@ -1,3 +1,5 @@
+import { SukiInput } from "./SukiControls";
+import { SukiButton } from "./SukiGlass";
 import { useEffect, useState } from "react";
 import { RefreshCw, Save } from "lucide-react";
 import { api } from "../api/endpoints";
@@ -48,7 +50,7 @@ export function QSignConnection() {
         <div className="stack">
           <label className="field">
             <span className="field-label">签名服务地址</span>
-            <input value={url} placeholder="http://127.0.0.1:18080/sign" onChange={(event) => setUrl(event.target.value)} />
+            <SukiInput value={url} placeholder="http://127.0.0.1:18080/sign" onChange={(event) => setUrl(event.target.value)} />
             <span className="field-hint">
               输入完整的 HTTP(S) 地址；不修改时保留原地址中的隐藏参数。
               {config.data.sign_url_has_query && " 当前地址含有已隐藏的参数或凭据。"}
@@ -66,12 +68,12 @@ export function QSignConnection() {
           </p>
           <p className="field-hint">保存后需要重启 QQNT。启动参数 --sign-url 和非空环境变量 DEEPSUKI_QSIGN_API_TOKEN 优先。</p>
           <div className="inline-actions">
-            <button type="button" className="btn btn-secondary" onClick={config.reload} disabled={busy}>
+            <SukiButton type="button" className="btn btn-secondary" onClick={config.reload} disabled={busy}>
               <RefreshCw size={14} aria-hidden="true" />重新加载
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={!dirty || busy}>
+            </SukiButton>
+            <SukiButton type="button" className="btn btn-primary" onClick={() => void save()} disabled={!dirty || busy}>
               <Save size={14} aria-hidden="true" />保存连接设置
-            </button>
+            </SukiButton>
           </div>
         </div>
       )}

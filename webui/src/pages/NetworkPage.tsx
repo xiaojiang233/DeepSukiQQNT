@@ -1,8 +1,10 @@
+import { SukiButton } from "../components/SukiGlass";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Plus, RefreshCw, Save, ShieldAlert, Trash2 } from "lucide-react";
 import { api } from "../api/endpoints";
 import { ApiError, describeError } from "../api/client";
 import type { Endpoint, EndpointConfig, EndpointType } from "../api/types";
+import { SukiSelect, SukiSwitch, SukiCheckbox, SukiInput } from "../components/SukiControls";
 import { ConfirmDialog } from "../components/Modal";
 import { SecretField } from "../components/SecretField";
 import { EmptyState, ErrorState, SkeletonRows } from "../components/States";
@@ -33,7 +35,7 @@ type View = "list" | "editor";
 const isConflict = (error: unknown) =>
   error instanceof ApiError && error.status === 400 && /revision/i.test(error.message);
 
-export function NetworkPage() {
+export function NetworkPage({ theme }: { theme: "light" | "night" }) {
   const toast = useToast();
   const config = useResource((signal) => api.managementConfig(signal), []);
   const [draft, setDraft] = useState<EndpointConfig | null>(null);
@@ -264,9 +266,9 @@ export function NetworkPage() {
           tone="danger"
           title="配置文件已被其他操作修改"
           action={
-            <button type="button" className="btn btn-secondary btn-sm" onClick={reload}>
+            <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={reload}>
               重新加载
-            </button>
+            </SukiButton>
           }
         >
           当前版本号已失效，保存被拒绝。重新加载后再修改，避免覆盖别人的改动。
@@ -298,7 +300,7 @@ export function NetworkPage() {
                 {draft.endpoints.length} / {MAX_ENDPOINTS} 个
               </p>
             </div>
-            <button
+            <SukiButton
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={addEndpoint}
@@ -306,7 +308,7 @@ export function NetworkPage() {
             >
               <Plus size={14} aria-hidden="true" />
               添加
-            </button>
+            </SukiButton>
           </div>
           <div className="panel-body tight">
             {draft.endpoints.length === 0 ? (
@@ -351,15 +353,15 @@ export function NetworkPage() {
               <p>{endpoint ? `${typeLabel(endpoint.type)} · ${endpointTarget(endpoint)}` : "选择左侧端点进行编辑"}</p>
             </div>
             <div className="inline-actions">
-              <button type="button" className="btn btn-ghost btn-sm only-mobile" onClick={() => setView("list")}>
+              <SukiButton type="button" className="btn btn-ghost btn-sm only-mobile" onClick={() => setView("list")}>
                 <ArrowLeft size={14} aria-hidden="true" />
                 返回列表
-              </button>
+              </SukiButton>
               {endpoint && (
-                <button type="button" className="btn btn-danger btn-sm" onClick={() => setRemoveIndex(selected)}>
+                <SukiButton type="button" className="btn btn-danger btn-sm" onClick={() => setRemoveIndex(selected)}>
                   <Trash2 size={14} aria-hidden="true" />
                   移除
-                </button>
+                </SukiButton>
               )}
             </div>
           </div>
@@ -374,37 +376,26 @@ export function NetworkPage() {
                   <div className="form-grid">
                     <label className="field">
                       <span className="field-label">名称</span>
-                      <input
+                      <SukiInput
                         value={endpoint.name}
                         onChange={(event) => update({ name: event.target.value })}
                         placeholder="例如 api"
                       />
                       <span className="field-hint">不能为空，同一配置内不能重复。</span>
                     </label>
-                    <label className="field">
-                      <span className="field-label">类型</span>
-                      <select value={endpoint.type} onChange={(event) => changeType(event.target.value as EndpointType)}>
-                        {ENDPOINT_TYPES.map((item) => (
-                          <option key={item.value} value={item.value}>
-                            {item.label}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="field-hint">
-                        {ENDPOINT_TYPES.find((item) => item.value === endpoint.type)?.summary}
-                      </span>
-                    </label>
-                    <label className="check span-2">
-                      <input
-                        type="checkbox"
-                        checked={endpoint.enabled !== false}
-                        onChange={(event) => update({ enabled: event.target.checked })}
-                      />
-                      <span>
-                        启用端点
-                        <span className="field-hint">停用后整个端点被跳过，不参与校验，也不会监听或连接。</span>
-                      </span>
-                    </label>
+                    <div className="field">
+                      <SukiSelect label="端点类型" value={endpoint.type} options={ENDPOINT_TYPES.map(item => ({value: item.value, label: item.label}))}
+                        onValueChange={value => {
+                          const type = ENDPOINT_TYPES.find(item => item.value === value)?.value;
+                          if (type) changeType(type);
+                        }} />
+                      <span className="field-hint">{ENDPOINT_TYPES.find(item => item.value === endpoint.type)?.summary}</span>
+                    </div>
+                    <div className="suki-switch-row span-2">
+                      <p className="field-hint">停用后不参与校验，也不会监听或连接。</p>
+                      <SukiSwitch label="启用端点" checked={endpoint.enabled !== false} theme={theme === "night" ? "dark" : "light"}
+                        onChange={enabled => update({ enabled })} />
+                    </div>
                   </div>
                 </section>
 
@@ -414,7 +405,7 @@ export function NetworkPage() {
                     <div className="form-grid">
                       <label className="field">
                         <span className="field-label">监听地址</span>
-                        <input
+                        <SukiInput
                           value={endpoint.host ?? ""}
                           placeholder="127.0.0.1"
                           onChange={(event) => update({ host: event.target.value })}
@@ -439,7 +430,7 @@ export function NetworkPage() {
                   ) : (
                     <label className="field">
                       <span className="field-label">目标地址</span>
-                      <input
+                      <SukiInput
                         value={endpoint.url ?? ""}
                         placeholder={endpoint.type === "reverse_ws" ? "ws://127.0.0.1:8082/ws" : "http://127.0.0.1:8082/event"}
                         onChange={(event) => update({ url: event.target.value })}
@@ -460,39 +451,21 @@ export function NetworkPage() {
                     </p>
                   )}
                   <div className="form-grid">
-                    <label className="field">
-                      <span className="field-label">消息格式</span>
-                      <select
-                        value={endpoint.post_format ?? "array"}
-                        onChange={(event) => update({ post_format: event.target.value })}
-                      >
-                        <option value="array">数组 array</option>
-                        <option value="cq">CQ 字符串</option>
-                        {endpoint.post_format === "string" && <option value="string">CQ 字符串（string）</option>}
-                      </select>
+                    <div className="field">
+                      <SukiSelect label="消息格式" value={endpoint.post_format ?? "array"} options={[
+                        {value:"array", label:"数组 array"}, {value:"cq", label:"CQ 字符串"},
+                        ...(endpoint.post_format === "string" ? [{value:"string", label:"CQ 字符串（string）"}] : []),
+                      ]} onValueChange={value => { if (value !== null) update({ post_format: value }); }} />
                       <span className="field-hint">只影响这个端点上报的事件。</span>
-                    </label>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={endpoint.report_self_message === true}
-                        onChange={(event) => update({ report_self_message: event.target.checked })}
-                      />
-                      <span>
-                        上报自己发出的消息
-                        <span className="field-hint">默认不上报。</span>
-                      </span>
-                    </label>
+                    </div>
+                    <SukiCheckbox label="上报自己发出的消息" description="默认不上报。"
+                      checked={endpoint.report_self_message === true} theme={theme === "night" ? "dark" : "light"}
+                      onChange={report_self_message => update({ report_self_message })} />
                     {supportsHeartbeat(endpoint.type) && (
                       <>
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={endpoint.enable_heartbeats !== false}
-                            onChange={(event) => update({ enable_heartbeats: event.target.checked })}
-                          />
-                          <span>发送心跳</span>
-                        </label>
+                        <SukiCheckbox label="发送心跳" theme={theme === "night" ? "dark" : "light"}
+                          checked={endpoint.enable_heartbeats !== false}
+                          onChange={enable_heartbeats => update({ enable_heartbeats })} />
                         <label className="field">
                           <span className="field-label">心跳间隔（毫秒）</span>
                           <input
@@ -558,18 +531,18 @@ export function NetworkPage() {
           <span className="muted" style={{ marginRight: "auto" }}>
             {dirty ? "有未保存的修改" : "没有未保存的修改"}
           </span>
-          <button type="button" className="btn btn-secondary" onClick={() => (dirty ? setDiscardOpen(true) : reload())}>
+          <SukiButton type="button" className="btn btn-secondary" onClick={() => (dirty ? setDiscardOpen(true) : reload())}>
             <RefreshCw size={14} aria-hidden="true" />
             重新加载
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => void validateOnly()} disabled={busy}>
+          </SukiButton>
+          <SukiButton type="button" className="btn btn-secondary" onClick={() => void validateOnly()} disabled={busy}>
             校验
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => void requestSave()} disabled={busy || !dirty}>
+          </SukiButton>
+          <SukiButton type="button" className="btn btn-primary" onClick={() => void requestSave()} disabled={busy || !dirty}>
             {busy && <span className="spinner" aria-hidden="true" />}
             <Save size={14} aria-hidden="true" />
             保存配置
-          </button>
+          </SukiButton>
         </div>
       </div>
 

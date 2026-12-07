@@ -1,3 +1,4 @@
+import { SukiButton } from "../components/SukiGlass";
 import { useEffect, useMemo, useState } from "react";
 import { Download, ExternalLink, KeyRound, RefreshCw, Save } from "lucide-react";
 import { api } from "../api/endpoints";
@@ -159,11 +160,11 @@ export function QSignPage() {
                 <p className="field-hint">{installation.data.reason}</p>
               </div>
               {installation.data.supported ? (
-                <button type="button" className="btn btn-primary" onClick={() => void install()}
+                <SukiButton type="button" className="btn btn-primary" onClick={() => void install()}
                   disabled={installBusy || installActive || status?.qsign === "healthy"}>
                   <Download size={15} aria-hidden="true" />
                   {installActive ? "部署中…" : status?.qsign === "healthy" ? "服务已运行" : "一键下载并启动"}
-                </button>
+                </SukiButton>
               ) : (
                 <a className="btn btn-secondary" href="https://github.com/xiaojiang233/DeepSuki-QSign#readme" target="_blank" rel="noreferrer">
                   <ExternalLink size={15} aria-hidden="true" />部署指南
@@ -232,7 +233,7 @@ export function QSignPage() {
         title="可配置参数"
         description="保存前会先由签名服务校验；修改后需要重启签名服务才生效"
         actions={
-          <button
+          <SukiButton
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => {
@@ -244,7 +245,7 @@ export function QSignPage() {
           >
             <RefreshCw size={14} aria-hidden="true" />
             重新加载
-          </button>
+          </SukiButton>
         }
       >
         {config.loading && !config.data ? (
@@ -268,9 +269,9 @@ export function QSignPage() {
                 tone="danger"
                 title="配置已被其他操作修改"
                 action={
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={config.reload}>
+                  <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={config.reload}>
                     重新加载
-                  </button>
+                  </SukiButton>
                 }
               >
                 重新加载后再保存，避免覆盖别人的修改。
@@ -321,10 +322,10 @@ export function QSignPage() {
             </div>
 
             <div className="inline-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => void runValidate()} disabled={busy}>
+              <SukiButton type="button" className="btn btn-secondary" onClick={() => void runValidate()} disabled={busy}>
                 校验
-              </button>
-              <button
+              </SukiButton>
+              <SukiButton
                 type="button"
                 className="btn btn-primary"
                 onClick={() => void requestSave()}
@@ -332,7 +333,7 @@ export function QSignPage() {
               >
                 <Save size={14} aria-hidden="true" />
                 保存配置
-              </button>
+              </SukiButton>
               <span className="faint">{dirty ? "有未保存的修改" : "当前参数与已保存的一致"}</span>
             </div>
           </div>
