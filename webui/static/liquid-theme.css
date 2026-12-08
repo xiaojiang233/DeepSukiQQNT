@@ -85,9 +85,9 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 }
 .suki-sidebar .sidebar-brand { padding:.24rem .55rem .7rem; gap:.57rem; }
 .suki-sidebar .brand-mark { width:1.72rem; height:1.72rem; border-radius:.48rem; }
-.suki-sidebar .brand-text strong { font-weight:650; font-size:.94rem; letter-spacing:-.02em; }
+.suki-sidebar .brand-text strong { font-weight:650; font-size:.82rem; letter-spacing:-.02em; }
 .suki-sidebar .nav-group { margin-top:.65rem; }
-.suki-sidebar .nav-group-label { padding:0 .65rem .23rem; font-size:.69rem; font-weight:600; letter-spacing:.015em; }
+.suki-sidebar .nav-group-label { padding:0 .65rem .23rem; font-size:.66rem; font-weight:600; letter-spacing:.015em; }
 .suki-sidebar .nav-item {
   position:relative;
   min-height:2.08rem;
@@ -96,7 +96,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
   border:0;
   border-radius:.53rem;
   color:var(--text);
-  font-size:.84rem;
+  font-size:.75rem;
   font-weight:500;
   transform:none;
 }
@@ -108,6 +108,8 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 .suki-sidebar .nav-item[aria-current="page"] svg { color:currentColor; }
 .suki-sidebar .nav-item:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-2px; }
 .suki-sidebar .sidebar-foot { border-color:var(--rail-edge); margin-top:.25rem; padding:.52rem .42rem .15rem; }
+.suki-sidebar .sidebar-foot-text strong { font-size:.75rem; }
+.suki-sidebar .sidebar-foot-text span { font-size:.6875rem; }
 @media(max-width:1023px) {
   .suki-sidebar {
     inset:.65rem auto .65rem .65rem;
@@ -117,7 +119,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
     border-radius:1.45rem;
     box-shadow:0 14px 44px #1d112a26;
   }
-  .suki-sidebar .nav-item { min-height:44px; }
+  .suki-sidebar .nav-item { min-height:44px; font-size:.78125rem; }
   .app > .scrim { background:rgba(28,18,41,.28); }
 }
 @media(prefers-reduced-motion:reduce) { .suki-sidebar { transition:none; } }
