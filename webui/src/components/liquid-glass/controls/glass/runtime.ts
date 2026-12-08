@@ -8,7 +8,7 @@
 // Plain WebGL2, no dependencies. It was written on three.js (WebGPURenderer on its WebGL
 // backend, the shader as a TSL node graph), and this draws the same pixels: FRAGMENT is the GLSL
 // three made of that graph, statement for statement, with its variables given names.
-import { HANDED_ON, LIGHT, stepSpring, type Spring } from '../../engine'
+import { HANDED_ON, LIGHT, SAKURA_EDGE, stepSpring, type Spring } from '../../engine'
 import type { LensState } from './physics'
 import { glassTokens, hexToRgb, type GlassThemeName, type GlassTokens } from './tokens'
 
@@ -695,11 +695,11 @@ async function createRuntime() {
     block[at.uBlurC] = u.blurC
     block[at.uBlurE] = u.blurE
     block[at.uFrost] = u.frost
-    block[at.uRim] = u.rim
-    block[at.uCaustic] = u.caustic
-    block[at.uInner] = u.inner
-    block[at.uTopRefl] = u.topRefl
-    block[at.uShOp] = u.shOp
+    block[at.uRim] = u.rim * SAKURA_EDGE.rim
+    block[at.uCaustic] = u.caustic * SAKURA_EDGE.caustic
+    block[at.uInner] = u.inner * SAKURA_EDGE.inner
+    block[at.uTopRefl] = u.topRefl * SAKURA_EDGE.reflection
+    block[at.uShOp] = u.shOp * SAKURA_EDGE.shadow
     block[at.uShSoft] = u.shSoft
     block[at.uShOff] = u.shOff
     block.set(u.stretch, at.uStretch)

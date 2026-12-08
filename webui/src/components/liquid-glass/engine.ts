@@ -16,6 +16,13 @@
 // COPY THIS FILE VERBATIM. Do not rewrite or "simplify" the shader: the look comes
 // from the exact constants below. MIT — https://github.com/bilalgursen/liquid-glass
 
+// DeepSuki material tuning. Only light and stroke amplitudes change, not the
+// shape, backdrop, refraction, or interaction math of the Liquid Glass engine.
+export const SAKURA_EDGE = {
+  rim: 0.18, rimWidth: 0.55, inner: 0.14, reflection: 0.26,
+  caustic: 0.15, mirror: 0.18, stroke: 0.08, shadow: 0.36,
+} as const
+
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
 
@@ -2202,7 +2209,7 @@ function createEngine(): GlassEngine | null {
   /** Per neighbour: its vec4s, then whether its canvas lies over this one's and how joined the two are. */
   const NEAR_VALUES = NEAR_NAMES[0].length * 4 + 2
   /** How much a lens mirrors of its surroundings (see `mirror` in `draw`): only clear glass does. */
-  const mirrorOf = (m: GlassLens) => (m.refraction ? m.strength * Math.max(0, m.tune?.mirror ?? 1) * clamp((1 - m.refraction.frost) / 0.4) : 0)
+  const mirrorOf = (m: GlassLens) => (m.refraction ? m.strength * Math.max(0, m.tune?.mirror ?? 1) * SAKURA_EDGE.mirror * clamp((1 - m.refraction.frost) / 0.4) : 0)
   /** How far into the glass the mirrored band goes, how far the rim looks, and how soft the picture is (CSS px; see uMirror.z, uReach and uSoft). */
   const mirrorShapeOf = (m: GlassLens) => {
     const reached = m.reflection ? clamp(m.reflection.height * MIRROR.reach, MIRROR.reachMin, Math.max(MIRROR.reachMin, MIRROR.reachMax)) : 0
@@ -2575,7 +2582,7 @@ function createEngine(): GlassEngine | null {
     // Bezel bend: the bevel's width and the pull at the edge, in design units.
     const bezel = r?.bezel && r.bezel.depth > 0 ? r.bezel : undefined
     set('uBezel', bezel ? bezel.depth / unit : 0, bezel ? bezel.bend / unit : 0, bezel ? clamp(bezel.zoom ?? 1, 0.25, 8) : 1, bezel ? Math.max(0, bezel.split ?? 0) : 0)
-    set('uBezelShine', bezel ? clamp(bezel.shine ?? 0) : 0)
+    set('uBezelShine', bezel ? clamp(bezel.shine ?? 0) * SAKURA_EDGE.rim : 0)
     set('uCssPx', 1 / unit)
     set('uSize', devW, devH)
     set('uUnit', unit * dpr)
@@ -2606,23 +2613,23 @@ function createEngine(): GlassEngine | null {
     set('uBlobFade', blob?.fade?.amount ?? 0, blob?.fade?.reach ?? 0.5)
     const mat = blob?.material
     set('uBlobMat', clamp(mat?.frost ?? 0), Math.max(0, mat?.blur ?? 0) / unit, Math.max(0.05, mat?.bendCurve ?? 1.6), 0.35 * Math.max(0.05, mat?.bendDepth ?? 1))
-    set('uBlobLine', Math.max(0, mat?.borderWidth ?? 0) / unit, clamp(mat?.borderAlpha ?? 0), mat ? 1 : 0, clamp(mat?.borderShade ?? 1))
+    set('uBlobLine', Math.max(0, mat?.borderWidth ?? 0) / unit, clamp(mat?.borderAlpha ?? 0) * SAKURA_EDGE.stroke, mat ? 1 : 0, clamp(mat?.borderShade ?? 1))
     // (Without a colour or a saturation of its own, the blob's glass has the body's.)
     const look = mat?.color ?? m.color
     set('uBlobLook', look[0], look[1], look[2], Math.max(0, mat?.saturation ?? m.tune?.saturation ?? 1))
     set('uBevel', Math.max(m.bevel, 2))
     const k = m.tune ?? {}
-    set('uRim', 0.55 * m.strength * (k.rim ?? 1))
-    set('uCaustic', 0.08 * m.strength * (k.caustic ?? 1))
-    set('uInner', 0.1 * m.strength * (k.inner ?? 1))
-    set('uTopRefl', 0.3 * m.strength * (k.reflection ?? 1))
-    set('uTopBase', 0.02 * m.strength * (k.reflection ?? 1))
-    set('uRimWidth', Math.max(0.05, k.rimWidth ?? 1))
-    set('uFresnel', 0.02 * (k.fresnel ?? 1))
+    set('uRim', 0.55 * m.strength * (k.rim ?? 1) * SAKURA_EDGE.rim)
+    set('uCaustic', 0.08 * m.strength * (k.caustic ?? 1) * SAKURA_EDGE.caustic)
+    set('uInner', 0.1 * m.strength * (k.inner ?? 1) * SAKURA_EDGE.inner)
+    set('uTopRefl', 0.3 * m.strength * (k.reflection ?? 1) * SAKURA_EDGE.reflection)
+    set('uTopBase', 0.02 * m.strength * (k.reflection ?? 1) * SAKURA_EDGE.reflection)
+    set('uRimWidth', Math.max(0.05, (k.rimWidth ?? 1) * SAKURA_EDGE.rimWidth))
+    set('uFresnel', 0.02 * (k.fresnel ?? 1) * SAKURA_EDGE.rim)
     // The band is as deep as a share of the glass's shorter half, and of its reach on glass taller than that.
     const reached = m.reflection ? clamp(m.reflection.height * MIRROR.reach, MIRROR.reachMin, Math.max(MIRROR.reachMin, MIRROR.reachMax)) : 0
     const deep = (Math.max(0.01, MIRROR.depth) * Math.max(1, Math.min(m.hx, m.hy, reached || Infinity))) / unit
-    set('uMirror', clamp(MIRROR.line) * mirror, MIRROR.band * mirror, deep, clamp(MIRROR.dim))
+    set('uMirror', clamp(MIRROR.line) * mirror * SAKURA_EDGE.mirror, MIRROR.band * mirror * SAKURA_EDGE.mirror, deep, clamp(MIRROR.dim))
     set('uSoft', (Math.max(0, MIRROR.soft) * reached) / unit)
     const shares = Math.max(MIRROR.near + MIRROR.mid + MIRROR.far, 1e-3)
     set('uSeen', MIRROR.near / shares, MIRROR.mid / shares, MIRROR.far / shares, Math.max(0, MIRROR.gain))
@@ -2634,7 +2641,7 @@ function createEngine(): GlassEngine | null {
     set('uEdgeBand', 0.35 * Math.max(0.05, k.bendDepth ?? 1))
     set('uSaturation', Math.max(0, k.saturation ?? 1))
     set('uFrostEdge', Math.max(0.05, k.frostEdge ?? 1))
-    set('uShadow', m.shadow * m.strength)
+    set('uShadow', m.shadow * m.strength * SAKURA_EDGE.shadow)
     set('uShadowSoft', m.shadowSoftness)
     set('uShadowOffset', m.shadowOffset)
     set('uShadowFlush', m.shadowFlush ? 1 : 0)
@@ -2645,9 +2652,9 @@ function createEngine(): GlassEngine | null {
     // Under an outline the border line is as much wider as the outline covers of it.
     const outlined = m.outline && m.outline.alpha > 0 ? Math.max(0, m.outline.width) : 0
     set('uBorderWidth', m.border ? (Math.max(0, m.borderWidth ?? 1) + outlined) / unit : 0)
-    set('uOutline', ...(m.outline?.color ?? m.color), outlined ? clamp(m.outline!.alpha) : 0)
+    set('uOutline', ...(m.outline?.color ?? m.color), outlined ? clamp(m.outline!.alpha) * SAKURA_EDGE.stroke : 0)
     set('uOutlineWidth', outlined / unit)
-    set('uBorderAlpha', clamp(m.borderAlpha ?? 1))
+    set('uBorderAlpha', clamp(m.borderAlpha ?? 1) * SAKURA_EDGE.stroke)
     const { aim, mix: lightMix } = aimOf(m)
     set('uLightDir', Math.cos(aim), Math.sin(aim))
     set('uLightMix', lightMix)

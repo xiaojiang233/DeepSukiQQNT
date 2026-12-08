@@ -4,6 +4,7 @@
 [data-theme="night"] { --bg:#141020; --text:#faeffb; --text-secondary:#d1bbd9; --text-tertiary:#baacc9; --surface:#22182f; --surface-muted:#2c203a; --surface-sunken:#1b1327; --separator:#382947; --border:#40304d; --glass-bg:rgba(35,26,48,.9); --glass-border:#493752; --accent-soft:#493047; --accent-soft-text:#ffd5ed; }
 body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent 46%),radial-gradient(ellipse at 96% 10%, #c7b5f551, transparent 55%); }
 [data-theme="night"] body { background-image:radial-gradient(ellipse at 95% 0%, #4534679c, transparent 60%),radial-gradient(ellipse at 15% 90%, #54224676, transparent 63%); }
+:root { --suki-soft-edge: color-mix(in srgb,var(--border) 40%,transparent); }
 /* A quiet title row and a separate floating capsule, rather than a full-width glass slab. */
 .main > .topbar {
   position:relative; top:auto; flex:none; min-height:56px; padding:.15rem .3rem .25rem .55rem;
@@ -21,7 +22,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
   padding:4px; border-radius:999px; background:#fff6fc; color:#462b44;
 }
 [data-theme="night"] .suki-toolbar { background:#34273e; color:#fceafa; }
-.suki-toolbar--fallback { box-shadow:inset 0 0 0 1px var(--border); }
+.suki-toolbar--fallback { box-shadow:inset 0 0 0 1px var(--suki-soft-edge); }
 .suki-toolbar .suki-toolbar-item {
   display:grid; place-items:center; width:40px; height:40px; padding:0; border:0; border-radius:50%;
   background:transparent; color:inherit;
@@ -47,9 +48,9 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 [data-theme="night"] .suki-hero-art { opacity:.7; }
 .suki-glass-card {
   --glass-tint:#fff2fb; position:relative; isolation:isolate; background:rgba(255,242,250,.72); color:#392039;
-  border-radius:1.15rem; box-shadow:inset 0 0 0 1px #ffffff87; backdrop-filter:blur(4px) saturate(1.15);
+  border-radius:1.15rem; box-shadow:0 2px 12px #3920390b; backdrop-filter:blur(4px) saturate(1.15);
 }
-[data-theme="night"] .suki-glass-card { --glass-tint:#271c32; background:rgba(39,28,50,.83); color:#fff2fc; box-shadow:inset 0 0 0 1px #fce1f540; }
+[data-theme="night"] .suki-glass-card { --glass-tint:#271c32; background:rgba(39,28,50,.83); color:#fff2fc; box-shadow:0 2px 12px #100a141f; }
 .bot-account {
   display:grid; grid-template-columns:4rem minmax(0,1fr); align-items:center; gap:.85rem;
   width:min(100%,21rem); padding:.85rem; z-index:0;
@@ -187,12 +188,12 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 .title-capsule { --glass-tint: var(--surface-muted); }
 .suki-surface.panel, .workspace .chat.suki-surface {
   background: color-mix(in srgb,var(--surface) 91%,transparent);
-  box-shadow: inset 0 1px 0 var(--glass-border);
+  border-color: var(--suki-soft-edge);
+  box-shadow: none;
 }
 .suki-surface:is(.panel,.chat)[data-glass-ready] {
-  /* The canvas supplies the highlights; retain the card's structural outline. */
-  outline: 1px solid var(--border);
-  outline-offset: -1px;
+  /* Let tone and spacing separate a card, rather than tracing its full rim. */
+  outline: none;
 }
 .suki-surface.panel-actions { overflow: hidden; }
 .panel-actions > .panel-foot { border-top: 0; background: transparent; border-radius: inherit; }
@@ -202,8 +203,8 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 .suki-button:is(.btn-link,.btn-ghost,.suki-quick-action),
 .suki-input, .suki-textarea {
   background: var(--surface-muted);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 1px 0 var(--glass-border);
+  border: 1px solid var(--suki-soft-edge);
+  box-shadow: none;
 }
 .suki-button.btn-link { padding-inline: .8rem; text-decoration: none; }
 .suki-button.btn-link:hover:not(:disabled) { text-decoration: underline; }
@@ -224,8 +225,19 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 /* Rows are content. Surface only the focused or selected row, rather than creating a lens for every item. */
 .workspace :is(.list-row,.rail-link,.mention-option,.face-option,.msg-quote):is(:hover,:focus-visible,[aria-current],[aria-selected="true"],.is-active) {
   background: color-mix(in srgb,var(--accent-soft) 79%,var(--surface));
-  box-shadow: inset 0 1px 0 var(--glass-border), inset 0 0 0 1px var(--border);
+  box-shadow: none;
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .suki-surface.panel, .workspace .chat.suki-surface { background: var(--surface); }
+}
+
+/* Don't add a second painted border to library fallbacks. Focus outlines still apply. */
+.suki-select [data-glass-host],
+.suki-chat-search [data-glass-search-body],
+.chat .chat-list-head > input.suki-chat-search-native[type="search"],
+.suki-button.btn-secondary,
+.suki-toaster [data-glass-toast] { border-color: var(--suki-soft-edge); }
+@media (forced-colors: active) {
+  .suki-surface:is(.panel,.chat), .title-capsule,
+  .suki-input, .suki-textarea { border-color: CanvasText; }
 }
