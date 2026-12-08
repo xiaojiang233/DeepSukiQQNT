@@ -8,7 +8,7 @@ import { GlassInput } from "./liquid-glass/glass-input";
 
 export function SukiTabs<T extends string>({ disabled, ...props }: GlassTabsProps<T> & { disabled?: boolean }) {
   const glass = useSukiGlass();
-  return glass && !disabled ? <GlassTabs {...props} className={`suki-tabs ${props.className ?? ""}`} highlightClassName="bg-[#fce5f2] dark:bg-[#5d395b]" /> : (
+  return glass && !disabled ? <GlassTabs {...props} className={`suki-tabs ${props.className ?? ""}`} highlightClassName="suki-tab-highlight" /> : (
     <div className={`segmented ${props.className ?? ""}`} role="group" aria-label={props["aria-label"]}>
       {props.options.map((o) => <button key={o.value} type="button" disabled={disabled} aria-pressed={o.value === props.value}
         onClick={() => props.onValueChange(o.value)}>{o.label}</button>)}

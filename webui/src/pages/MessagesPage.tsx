@@ -391,7 +391,7 @@ export function MessagesPage({
     return kinds.filter(layer => chatKind === "all" || chatKind === layer.value).map(layer => ({
       ...layer,
       items: (conversations.data?.items ?? []).filter(item => item.kind === layer.value).map(item => ({
-        value: item.peer, label: item.name || item.peer, keywords: [item.peer], description: layer.label,
+        value: item.peer, label: item.name || item.peer, keywords: [item.peer],
       })),
     }));
   }, [conversations.data, chatKind]);
@@ -457,9 +457,10 @@ export function MessagesPage({
                   if (!event.currentTarget.contains(event.relatedTarget)) delete event.currentTarget.dataset.searchPointer;
                 }}>
                 <GlassSearch className="suki-chat-search" material="tinted" tempo="quick"
-                  optics={{ outlineWidth: 0.7, outlineAlpha: 0.09, rim: 0.52 }}
+                  optics={{ outlineWidth: 0.7, outlineAlpha: 0.07, rim: 0.42, shadow: 0.65, shadowSoftness: 2.5, shadowOffset: 1 }}
                   label="搜索已加载的会话"
-                  placeholder="搜索已加载的会话" onQueryChange={setQuery} layers={searchLayers} limit={12}
+                  placeholder="搜索会话" query={query} onQueryChange={setQuery} layers={searchLayers} limit={12}
+                  resultsOnBlur={false} inlineCompletion={false} layerDroplets={false} clearLabel="清空搜索"
                   empty="没有匹配的会话" onAction={(item, layer) => {
                     if (layer.value === "private" || layer.value === "group") {
                       openConversation({ kind: layer.value, peer: item.value, name: item.label });
@@ -467,8 +468,8 @@ export function MessagesPage({
                   }} />
               </div>
             ) : (
-              <input type="search" value={query} onChange={e => setQuery(e.target.value)}
-                placeholder="搜索已加载的会话" aria-label="搜索已加载的会话" />
+              <input className="suki-chat-search-native" type="search" value={query} onChange={e => setQuery(e.target.value)}
+                placeholder="搜索会话" aria-label="搜索已加载的会话" />
             )}
           </div>
           <div className="chat-list-scroll">

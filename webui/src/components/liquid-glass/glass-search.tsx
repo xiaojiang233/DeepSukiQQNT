@@ -79,6 +79,16 @@ export type GlassSearchProps = {
   placeholder?: string
   /** Runs when a result is chosen: Enter on the highlighted one, or a press. Return a promise and the result stays pending until it settles; then the field empties. */
   onAction?: (item: GlassSearchItem, layer: GlassSearchLayer) => unknown
+  /** Search text when controlled by the surrounding screen. */
+  query?: string
+  /** Allow the result surface to remain open when focus leaves the field. */
+  resultsOnBlur?: boolean
+  /** Offer inline text completion in addition to ranked results. */
+  inlineCompletion?: boolean
+  /** Show layer shortcuts as idle droplets; result chips remain available either way. */
+  layerDroplets?: boolean
+  /** Accessible label for an optional clear button. */
+  clearLabel?: string
   onQueryChange?: (query: string) => void
   /** The layer the field looks in alone at first (its `value`). Default: every layer. */
   defaultLayer?: string | null
@@ -233,7 +243,12 @@ export function GlassSearch({
   label,
   placeholder,
   onAction,
+  query: controlledQuery,
   onQueryChange,
+  resultsOnBlur = true,
+  inlineCompletion = true,
+  layerDroplets = true,
+  clearLabel,
   defaultLayer = null,
   onLayerChange,
   layersAfter = 2000,
@@ -253,7 +268,8 @@ export function GlassSearch({
   // Yours over the field's own.
   const glass = useMemo<GlassOptics>(() => ({ ...OPTICS, ...optics, dark: { ...OPTICS.dark, ...optics?.dark } }), [optics])
   const [controller] = useState(createCommandController)
-  const [query, setQuery] = useState('')
+  const [internalQuery, setInternalQuery] = useState('')
+  const query = controlledQuery ?? internalQuery
   const [layer, setLayer] = useState<string | null>(defaultLayer)
   const chosen = layers.find((l) => l.value === layer) ?? null
   // Looking: something is typed, or one layer is chosen (it lists what it has).
@@ -265,7 +281,7 @@ export function GlassSearch({
     controller.focus()
   }
   const type = (next: string) => {
-    setQuery(next)
+    if (controlledQuery === undefined) setInternalQuery(next)
     onQueryChange?.(next)
   }
 
@@ -323,12 +339,13 @@ export function GlassSearch({
 
   // The layers that answered, as chips: a press narrows the search to one.
   const chips = useMemo(() => (chosen ? [] : layers.filter((l) => answered.has(l))), [chosen, layers, answered])
+  const [focused, setFocused] = useState(false)
   const top = rows[0]
   // The best match completes what is typed, when it begins with it.
-  const completion = top && query && query.length < 32 && top.item.label.length > query.length && fold(top.item.label.slice(0, query.length)) === fold(query) ? top.item.label.slice(query.length) : ''
+  const completion = inlineCompletion && top && query && query.length < 32 && top.item.label.length > query.length && fold(top.item.label.slice(0, query.length)) === fold(query) ? top.item.label.slice(query.length) : ''
 
   const loading = waiting > 0
-  const open = active && (rows.length > 0 || !loading)
+  const open = (resultsOnBlur || focused) && active && (rows.length > 0 || !loading)
   // Closing, the results stay in the glass until it has shut over them: the edge cuts them, they do not fade.
   const [was, setWas] = useState(open)
   const [leaving, setLeaving] = useState(false)
@@ -358,12 +375,11 @@ export function GlassSearch({
   }, [])
 
   // The layers bud off once the empty field has been waited on, under focus or the pointer.
-  const [focused, setFocused] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [rested, setRested] = useState(false)
   // As many droplets as leave the field room to type in; fewer than two are none (the chips still name every layer).
   const fit = Math.min(DROPLETS, Math.floor((width - BODY_MIN) / (HEIGHT + GAP)))
-  const droplets = layers.length > 1 && fit > 1 ? layers.slice(0, fit) : []
+  const droplets = layerDroplets && layers.length > 1 && fit > 1 ? layers.slice(0, fit) : []
   const waitable = (focused || hovered) && !active && droplets.length > 0
   useEffect(() => {
     if (!waitable) {
@@ -535,12 +551,13 @@ export function GlassSearch({
       <div
         ref={host}
         data-glass-host=""
+        data-glass-search-body=""
         data-state={open ? 'open' : 'closed'}
         onPointerDown={onPointerDown}
         className={`group/glass absolute inset-x-0 top-0 h-12 cursor-text rounded-[24px] text-[16px] ${fallback[material]}`}
       >
         {/* The glass layer must be the host's first child. It is shaded for the field's height, however far it has opened. */}
-        <GlassLayer material={material} tint={tint} blur={blur} swell={false} droplet={apart ? 'apart' : 'merged'} restHeight={HEIGHT} optics={glass} />
+        <GlassLayer material={material} tint={tint} blur={blur} swell={false} droplet={!layerDroplets ? 'none' : apart ? 'apart' : 'merged'} restHeight={HEIGHT} optics={glass} />
         <div ref={clip} className="absolute inset-x-0 top-0 h-12 overflow-hidden rounded-[inherit]">
           <div className="flex h-12 items-center gap-2.5 pl-4 transition-[padding] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none" style={{ paddingRight: apart ? room + 8 : 14, transitionDuration: `${apart ? time.rowMs : time.rowBackMs}ms` }}>
             <Lens />
@@ -562,6 +579,10 @@ export function GlassSearch({
                 // Command is an inline list, open at all times to itself: the field says what the glass shows.
                 render={<input aria-expanded={open} />}
                 placeholder={placeholder}
+                onKeyDownCapture={(event: KeyboardEvent<HTMLInputElement>) => {
+                  // Let the IME handle its keys before either search keyboard handler sees them.
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation()
+                }}
                 onKeyDown={onKeyDown}
                 autoComplete="off"
                 autoCorrect="off"
@@ -597,10 +618,17 @@ export function GlassSearch({
               )}
             </div>
             {/* The best match's icon, at the field's end once the field has it back. */}
-            {open && top && !melting && (
+            {open && top && !melting && !clearLabel && (
               <span key={top.key} aria-hidden className="grid size-6 shrink-0 place-items-center [&_svg]:size-5">
                 {top.item.icon ?? top.layer.icon}
               </span>
+            )}
+            {clearLabel && query && (
+              <button type="button" aria-label={clearLabel}
+                className="glass-search-clear grid size-8 shrink-0 cursor-pointer place-items-center rounded-full"
+                onClick={() => { type(''); pick(null) }}>
+                <svg {...svg} className="size-4"><path d="m6 6 12 12M18 6 6 18" /></svg>
+              </button>
             )}
           </div>
           <div ref={body}>

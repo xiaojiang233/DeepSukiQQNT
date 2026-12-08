@@ -64,16 +64,54 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 .chat .list-row[aria-selected="true"],.chat .list-row.is-active { background:var(--accent-soft); }
 .chat .chat-composer { background:var(--surface); }
 
-/* V2: the glass lives on the controls, not on the layout containers. */
-.sidebar.glass { background:var(--surface); backdrop-filter:none; }
+/* Frosted navigation shell; only the small active control uses a moving WebGL lens. */
+.suki-sidebar {
+  --rail-tint: rgba(255,248,255,.58);
+  --rail-edge: rgba(255,255,255,.87);
+  --rail-glint: rgba(255,255,255,.75);
+  --rail-art-opacity:.65;
+  isolation:isolate;
+  border:1px solid var(--rail-edge);
+  background:linear-gradient(153deg,var(--rail-glint),transparent 27%),var(--rail-tint);
+  box-shadow:inset 1px 1px 1px var(--rail-glint), 0 12px 36px #653c7524;
+  -webkit-backdrop-filter:blur(19px) saturate(1.3);
+  backdrop-filter:blur(19px) saturate(1.3);
+}
+[data-theme="night"] .suki-sidebar {
+  --rail-tint:rgba(34,22,46,.67);
+  --rail-edge:rgba(246,197,245,.26);
+  --rail-glint:rgba(237,190,255,.14);
+  --rail-art-opacity:.48;
+}
+.suki-sidebar::before {
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit;
+  background:url("../src/assets/sakura-orbit.svg") no-repeat right -50px bottom 22% / 390px auto;
+  opacity:var(--rail-art-opacity);
+}
+.suki-sidebar .nav-item[aria-current="page"] { position:relative; isolation:isolate; border-radius:999px; background:var(--accent-soft); }
+.suki-sidebar .nav-item[aria-current="page"]:focus-visible { outline-offset:2px; }
+@media(max-width:1023px) {
+  .suki-sidebar { inset:.65rem auto .65rem .65rem; height:auto; border-radius:1.45rem; border-width:1px; }
+}
+@media(prefers-reduced-motion:reduce) { .suki-sidebar { transition:none; } }
+[data-motion="reduce"] .suki-sidebar { transition:none; }
+@media(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .suki-sidebar { background:var(--surface); -webkit-backdrop-filter:none; backdrop-filter:none; }
+  .suki-sidebar::before { display:none; }
+}
 .suki-hero-cards { display:grid; grid-template-columns:1fr 1fr; align-items:end; gap:.6rem; align-self:end; }
 .suki-hero-cards .suki-signal { width:clamp(154px,14vw,207px); }
 .suki-hero-cards .suki-signal--event { margin-bottom:1.55rem; }
 .suki-chat-tabs { justify-content:space-between; width:100%; }
 .suki-chat-tabs > button { flex:1; }
-.suki-chat-search { width:100%; }
-.suki-chat-search [data-glass-host] { background:var(--surface-muted); color:var(--text); border:1px solid var(--separator); }
-.suki-chat-search [data-glass-host][data-state="open"] { box-shadow:var(--shadow-md); }
+.suki-chat-search { width:100%; height:auto; }
+.suki-chat-search [data-glass-search-body] { position:relative; background:var(--surface-muted); color:var(--text); }
+.suki-chat-search [role="listbox"] { max-height:min(13rem,33dvh); }
+.suki-chat-search .glass-search-clear { border:0; padding:0; background:transparent; color:var(--text-secondary); }
+.suki-chat-search .glass-search-clear:hover { background:var(--accent-soft); color:var(--text); }
+.suki-chat-search .glass-search-clear:focus-visible { outline:1px solid var(--focus-ring); outline-offset:-2px; }
+.suki-chat-search button[data-glass-pick], .suki-chat-search button[aria-pressed="true"] { border:0; }
+.chat .chat-list-head > input.suki-chat-search-native[type="search"] { min-height:48px; border-radius:999px; }
 .suki-chat-search input { background:transparent; border:0; box-shadow:none; padding:0; min-width:0; color:inherit; }
 .suki-chat-actions { color:var(--text); background:var(--surface-muted); }
 .suki-chat-actions [aria-expanded="true"] { color:var(--accent-soft-text); }
@@ -103,9 +141,11 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d453, transparent
 .suki-input input:focus-visible { outline:none; }
 .suki-input:has(input:focus-visible) { outline:2px solid var(--focus-ring); outline-offset:2px; }
 .log-filters .suki-input { min-height:48px; }
+.suki-tab-highlight { background:var(--accent-soft); }
 .suki-tabs button:not(.nav-item) { background:transparent; border:0; }
 .suki-chat-search input:focus-visible { outline:none; }
-.suki-search-wrap:not([data-search-pointer]) .suki-chat-search:has(input:focus-visible) [data-glass-host] { outline:1px solid var(--focus-ring); outline-offset:1px; }
+.suki-search-wrap:not([data-search-pointer]) .suki-chat-search:has(input:focus-visible) [data-glass-search-body] { outline:1px solid var(--focus-ring); outline-offset:1px; }
+/* The growing tray stays in flow and never paints over the conversation list. */
 .chat-list:has(.suki-chat-search [data-state="open"]) .chat-list-scroll { visibility:hidden; }
 .suki-chat-actions button { border:0; background:transparent; }
 
