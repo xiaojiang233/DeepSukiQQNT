@@ -9,9 +9,12 @@
 
 ## 哪些地方用玻璃
 
-根据 Apple 指南和 Liquid Glass UI 的页面布局说明，玻璃优先用于动作、搜索和临时弹层。不把侧栏、消息列表或整张运行面板当成玻璃控件；不调整第三方着色器来补布局问题。相邻的刷新和主题按钮共享一颗透镜，樱花插画上可以放一个小读数卡。不要用颜色、折射或动画作为唯一的状态提示。页面标题和区块标题用低调的文字胶囊（不是按钮），承载内容的卡片仍保留原来的圆角。短状态、表单字段说明和列表空态使用胶囊；错误详情和长提示始终保留全文及原操作，不依靠会自动消失的通知。
+Apple Music、News、Podcasts 把标签栏放在可滚动内容上方；Safari 让网页继续伸到屏幕下缘。Apple TV 会在滚动时收起标签栏；DeepSuki 保留四个入口的固定位置，避免管理操作切页时按钮跳位。与 Apple 原版不完全相同：这里按项目要求也给圆角内容卡做了一层安静的玻璃，阴影、折射和透光均弱于控件，卡片和表单文字不能随按压一起变形。
 
-没有 WebGL 或打开减少动态效果时，操作仍可用。手机主导航是在安全区上方的浮动胶囊，固定保留概览、消息（离线时为 QQ 登录）、日志、更多四个位置。「更多」用原生模态对话框，支持键盘循环、Esc、选中页提示和关闭后回到触发按钮。底栏有独立空间，不能盖住消息输入框。
+- 页面标题、区块标题用静态液态玻璃胶囊，和标准按钮同高，保留语义标题而非按钮。正文排版、樱花插画、明暗主题和卡片圆角不变。表单字段提示和列表空态用轻量胶囊；长提示可以换行，错误详情及操作不会自动消失。
+- 相邻操作共享一颗透镜；导航、按钮、输入、选择器和开关统一用玻璃。密集的会话、表情与选项列表只给高亮态加高光，不给每一行开一个画布。登录密码、凭据和消息输入保留原生输入行为，不把敏感内容纳入玻璃背景取样。
+- 手机主导航只保留悬浮胶囊，不绘制全宽底板；普通内容可滑到胶囊后面，最后一项能滚到胶囊上方。聊天输入框另留空间，不被导航盖住。「更多」保留安全区、键盘焦点循环、Esc 和关闭后的焦点恢复。
+- 没有 WebGL 或用户开启减少透明度、减少动效时，使用 CSS 回退，保留可读性、状态与所有操作。
 
 ## 回归检查
 
@@ -26,6 +29,7 @@
 
 - [Linear：重设计应用界面](https://linear.app/now/how-we-redesigned-the-linear-ui)
 - [Home Assistant：Sections](https://www.home-assistant.io/dashboards/sections/)
+- [Apple：iOS 26 原版应用](https://www.apple.com/newsroom/2025/06/apple-elevates-the-iphone-experience-with-ios-26/) · [WWDC：UIKit 底栏示范](https://developer.apple.com/videos/play/wwdc2025/284/?time=523) · [WWDC：Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/)
 - [Apple：Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars)
 - [Apple：Adopting Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass)
 - [Liquid Glass UI：Building a screen](https://liquidglass.onemorethink.dev/docs/layout) / [作者的 skill](https://github.com/bilalgursen/liquid-glass/blob/main/skills/liquid-glass/SKILL.md)

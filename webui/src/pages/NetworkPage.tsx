@@ -1,4 +1,4 @@
-import { SukiButton } from "../components/SukiGlass";
+import { SukiButton, SukiSurface, SukiCapsule } from "../components/SukiGlass";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Plus, RefreshCw, Save, ShieldAlert, Trash2 } from "lucide-react";
 import { api } from "../api/endpoints";
@@ -292,10 +292,10 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
       )}
 
       <div className="network-layout" data-view={view}>
-        <section className="panel network-list">
+        <SukiSurface className="panel network-list">
           <div className="panel-head">
             <div>
-              <h2 className="title-capsule">端点列表</h2>
+              <h2><SukiCapsule>端点列表</SukiCapsule></h2>
               <p>
                 {draft.endpoints.length} / {MAX_ENDPOINTS} 个
               </p>
@@ -344,12 +344,12 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
               </div>
             )}
           </div>
-        </section>
+        </SukiSurface>
 
-        <section className="panel network-editor">
+        <SukiSurface className="panel network-editor">
           <div className="panel-head">
             <div>
-              <h2 className="title-capsule">{endpoint ? endpoint.name || "未命名端点" : "端点详情"}</h2>
+              <h2><SukiCapsule>{endpoint ? endpoint.name || "未命名端点" : "端点详情"}</SukiCapsule></h2>
               <p>{endpoint ? `${typeLabel(endpoint.type)} · ${endpointTarget(endpoint)}` : "选择左侧端点进行编辑"}</p>
             </div>
             <div className="inline-actions">
@@ -372,7 +372,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
             ) : (
               <div className="stack">
                 <section className="editor-section">
-                  <h3 className="editor-section-title title-capsule">基本信息</h3>
+                  <h3 className="editor-section-title"><SukiCapsule>基本信息</SukiCapsule></h3>
                   <div className="form-grid">
                     <label className="field">
                       <span className="field-label">名称</span>
@@ -400,7 +400,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
                 </section>
 
                 <section className="editor-section">
-                  <h3 className="editor-section-title title-capsule">连接</h3>
+                  <h3 className="editor-section-title"><SukiCapsule>连接</SukiCapsule></h3>
                   {usesListener(endpoint.type) ? (
                     <div className="form-grid">
                       <label className="field">
@@ -414,7 +414,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
                       </label>
                       <label className="field">
                         <span className="field-label">端口</span>
-                        <input
+                        <SukiInput
                           type="number"
                           min={1}
                           max={65535}
@@ -444,7 +444,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
                 </section>
 
                 <section className="editor-section">
-                  <h3 className="editor-section-title title-capsule">事件与心跳</h3>
+                  <h3 className="editor-section-title"><SukiCapsule>事件与心跳</SukiCapsule></h3>
                   {endpoint.type === "http" && (
                     <p className="editor-section-note">
                       HTTP 端点没有事件通道，消息格式与心跳对它没有可见效果。
@@ -468,7 +468,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
                           onChange={enable_heartbeats => update({ enable_heartbeats })} />
                         <label className="field">
                           <span className="field-label">心跳间隔（毫秒）</span>
-                          <input
+                          <SukiInput
                             type="number"
                             min={0}
                             max={MAX_INTERVAL_MS}
@@ -485,7 +485,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
                     {supportsReconnect(endpoint.type) && (
                       <label className="field">
                         <span className="field-label">断线重连等待（毫秒）</span>
-                        <input
+                        <SukiInput
                           type="number"
                           min={0}
                           max={MAX_INTERVAL_MS}
@@ -502,7 +502,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
                 </section>
 
                 <section className="editor-section">
-                  <h3 className="editor-section-title title-capsule">凭据</h3>
+                  <h3 className="editor-section-title"><SukiCapsule>凭据</SukiCapsule></h3>
                   <SecretField
                     label="访问令牌"
                     isSet={endpoint.access_token_set === true}
@@ -523,10 +523,10 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
               </div>
             )}
           </div>
-        </section>
+        </SukiSurface>
       </div>
 
-      <div className="panel">
+      <SukiSurface as="div" className="panel panel-actions">
         <div className="panel-foot">
           <span className="muted" style={{ marginRight: "auto" }}>
             {dirty ? "有未保存的修改" : "没有未保存的修改"}
@@ -544,7 +544,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
             保存配置
           </SukiButton>
         </div>
-      </div>
+      </SukiSurface>
 
       <ConfirmDialog
         open={confirmSave}

@@ -2,7 +2,7 @@ import { useEffect, useRef, type MouseEvent } from "react";
 import { Ellipsis, Info, LogOut, Moon, RefreshCw, Sun, X } from "lucide-react";
 import qqntIcon from "../assets/qqnt-icon.png";
 import { Avatar } from "../components/Avatar";
-import { useSukiGlass } from "../components/SukiGlass";
+import { useSukiGlass, SukiCapsule, SukiButton } from "../components/SukiGlass";
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "../components/liquid-glass/glass-button-group";
 import { GlassLayer } from "../components/liquid-glass/glass-layer";
 import { NAV_GROUPS, findPage, pageVisibleOffline, type PageId } from "./nav";
@@ -29,7 +29,7 @@ export function Topbar({
     <header className="topbar">
       <div className="topbar-leading">
         <div className="topbar-title">
-          <h1 className="title-capsule">{meta.label}</h1>
+          <h1><SukiCapsule principal>{meta.label}</SukiCapsule></h1>
           <p>{meta.description}</p>
         </div>
       </div>
@@ -104,9 +104,9 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
     <div className="rail-brand">
       <img src={qqntIcon} alt="" width="28" height="28" />
       <strong>{compact ? "更多" : "DeepSuki QQNT"}</strong>
-      {compact && <button ref={dismissButton} type="button" className="rail-close" onClick={onDismiss} aria-label="关闭更多" autoFocus>
+      {compact && <SukiButton ref={dismissButton} type="button" className="rail-close" onClick={onDismiss} aria-label="关闭更多" autoFocus>
         <X size={18} aria-hidden="true" />
-      </button>}
+      </SukiButton>}
     </div>
     <nav className="rail-nav" aria-label="主导航">
       {NAV_GROUPS.map((group) => {
@@ -133,9 +133,9 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
         <strong title={nickname || "管理员"}>{nickname || "管理员"}</strong>
         <span>{accountId ? `QQ ${accountId}` : "未获取账号"}</span>
       </div>
-      <button ref={lastButton} type="button" className="rail-close" onClick={onLogout} aria-label="退出登录" title="退出登录">
+      <SukiButton ref={lastButton} type="button" className="rail-close" onClick={onLogout} aria-label="退出登录" title="退出登录">
         <LogOut size={16} aria-hidden="true" />
-      </button>
+      </SukiButton>
     </div>
   </>;
 
@@ -144,7 +144,7 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
       <div className="workspace-dock-slot">
         <nav className="workspace-dock" aria-label="底部导航" data-active-slot={activeSlot}
           data-glass-host={glass ? "" : undefined}>
-          {glass && <GlassLayer material="tinted" swell={false} />}
+          {glass && <GlassLayer tint={0.76} blur={6} swell={false} />}
           <span className="dock-selection" aria-hidden="true" />
           {primary.map((id) => {
             const { icon: Icon } = findPage(id);
@@ -161,7 +161,7 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
           </button>
         </nav>
       </div>
-      <dialog ref={dialog} id="workspace-navigation" className="workspace-drawer" aria-label="更多页面"
+      <dialog ref={dialog} id="workspace-navigation" className="workspace-drawer" data-glass-host={open && glass ? "" : undefined} aria-label="更多页面"
         onCancel={(event) => { event.preventDefault(); onDismiss(); }}
         onKeyDown={(event) => {
           if (event.key !== "Tab") return;
@@ -171,6 +171,7 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
           (event.shiftKey ? lastButton.current : dismissButton.current)?.focus();
         }}
         onClick={(event) => { if (event.target === event.currentTarget) onDismiss(); }}>
+        {open && glass && <GlassLayer tint={0.91} blur={7} swell={false} />}
         <div className="workspace-rail">{contents}</div>
       </dialog>
     </>

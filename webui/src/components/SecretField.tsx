@@ -1,3 +1,4 @@
+import { SukiInput } from "./SukiControls";
 import { SukiButton } from "./SukiGlass";
 import { useId, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
@@ -34,7 +35,7 @@ export function SecretField({
         {label}
       </label>
       <div className="inline-actions">
-        <input
+        <SukiInput
           id={id}
           type={visible ? "text" : "password"}
           autoComplete="new-password"

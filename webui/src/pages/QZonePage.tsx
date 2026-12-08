@@ -1,5 +1,5 @@
-import { SukiTabs } from "../components/SukiControls";
-import { SukiButton } from "../components/SukiGlass";
+import { SukiTabs, SukiTextarea, SukiFileButton } from "../components/SukiControls";
+import { SukiButton, SukiSurface, SukiCapsule } from "../components/SukiGlass";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, MessageCircle, RefreshCw, Trash2, X } from "lucide-react";
 import { api, zoneThumbnailPath } from "../api/endpoints";
@@ -205,10 +205,10 @@ export function QZonePage() {
       )}
 
       <div className="zone">
-        <section className="panel zone-composer">
+        <SukiSurface className="panel zone-composer">
           <div className="zone-composer-main">
             <Avatar kind="user" id={accountId} label={accountName} size="lg" />
-            <textarea
+            <SukiTextarea
               value={text}
               maxLength={4000}
               placeholder="分享新鲜事…"
@@ -223,20 +223,20 @@ export function QZonePage() {
               {images.map((item, index) => (
                 <div className="zone-thumb" key={`${item.name}-${index}`}>
                   <img src={item.preview} alt={item.name} />
-                  <button
+                  <SukiButton
                     type="button"
                     onClick={() => setImages((current) => current.filter((_, position) => position !== index))}
                     aria-label={`移除图片 ${item.name}`}
                   >
                     <X size={12} aria-hidden="true" />
-                  </button>
+                  </SukiButton>
                 </div>
               ))}
             </div>
           )}
 
           <div className="zone-bar">
-            <label className="btn btn-ghost btn-sm">
+            <SukiFileButton className="btn btn-ghost btn-sm">
               <ImagePlus size={16} aria-hidden="true" />
               图片
               <input
@@ -250,7 +250,7 @@ export function QZonePage() {
                   event.target.value = "";
                 }}
               />
-            </label>
+            </SukiFileButton>
             <SukiTabs aria-label="可见范围" value={visibility} options={VISIBILITY_OPTIONS}
               disabled={offline || publishBusy} onValueChange={setVisibility} />
             <span className="zone-count">
@@ -266,11 +266,11 @@ export function QZonePage() {
               发表
             </SukiButton>
           </div>
-        </section>
+        </SukiSurface>
 
         <section className="zone-stream" aria-label="动态">
           <div className="zone-stream-head">
-            <h2 className="title-capsule">动态</h2>
+            <h2><SukiCapsule>动态</SukiCapsule></h2>
             <SukiButton
               type="button"
               className="btn btn-ghost btn-sm"
@@ -283,23 +283,23 @@ export function QZonePage() {
           </div>
 
           {feedLoading && items.length === 0 ? (
-            <div className="panel zone-post">
+            <SukiSurface as="div" className="panel zone-post">
               <SkeletonRows rows={4} />
-            </div>
+            </SukiSurface>
           ) : feedError && items.length === 0 ? (
-            <div className="panel zone-post">
+            <SukiSurface as="div" className="panel zone-post">
               <ErrorState message={describeError(feedError)} onRetry={() => void loadFeed(0, true)} />
-            </div>
+            </SukiSurface>
           ) : items.length === 0 ? (
-            <div className="panel zone-post">
+            <SukiSurface as="div" className="panel zone-post">
               <EmptyState title="还没有说说" description="发表后会出现在这里。" />
-            </div>
+            </SukiSurface>
           ) : (
             <ul className="zone-list">
               {items.map((post) => {
                 const name = post.name || (post.user_id === accountId ? accountName : "好友");
                 return (
-                  <li className="panel zone-post" key={post.tid}>
+                  <SukiSurface as="li" className="panel zone-post" key={post.tid}>
                     <header className="zone-post-head">
                       <Avatar kind="user" id={post.user_id} label={name} />
                       <div className="zone-post-who">
@@ -359,7 +359,7 @@ export function QZonePage() {
                               setCommentTarget(post);
                             }}
                           >
-                            <textarea
+                            <SukiTextarea
                               value={commentText}
                               maxLength={4000}
                               placeholder="写评论…"
@@ -378,7 +378,7 @@ export function QZonePage() {
                         )}
                       </div>
                     )}
-                  </li>
+                  </SukiSurface>
                 );
               })}
             </ul>

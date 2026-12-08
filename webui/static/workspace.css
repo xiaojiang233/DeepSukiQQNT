@@ -1,4 +1,4 @@
-/* The left rail provides context, the content canvas owns scrolling, and glass belongs to controls. */
+/* The left rail provides context, the content canvas owns scrolling, and the glass controls float above it. */
 .workspace {
   --rail-bg: #eee7f0;
   --canvas: #f9f5f9;
@@ -92,17 +92,18 @@
 .rail-brand .rail-close { margin-inline-start: auto; }
 
 .workspace-dock-slot {
-  --dock-inset: max(.75rem, env(safe-area-inset-bottom));
   display: grid; justify-items: center; z-index: 25;
-  padding: .35rem max(.65rem, env(safe-area-inset-right)) var(--dock-inset) max(.65rem, env(safe-area-inset-left));
-  background: linear-gradient(180deg,var(--canvas) 0%,var(--rail-bg) 100%);
+  padding: .35rem max(.95rem, env(safe-area-inset-right)) var(--dock-inset) max(.95rem, env(safe-area-inset-left));
+  pointer-events: none;
 }
 .workspace-dock {
   --dock-edge: #d9c7db;
   --dock-fill: #fff8fd;
   --dock-selection: #f2d5e5;
+  --glass-tint: var(--dock-fill);
   --active-slot: 0;
   position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
+  pointer-events: auto;
   width: min(100%,24rem); padding: 5px; border-radius: 999px; background: var(--dock-fill); color: var(--text);
   box-shadow: inset 0 0 0 1px var(--dock-edge), 0 5px 15px #5b366322;
 }
@@ -116,13 +117,13 @@
 .workspace-dock[data-active-slot="3"] { --active-slot: 3; }
 .dock-selection {
   position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 4); border-radius: 999px;
-  pointer-events: none; background: var(--dock-selection);
+  pointer-events: none; background: color-mix(in srgb,var(--dock-selection) 87%,transparent);
   transform: translateX(calc(var(--active-slot) * 100%));
   transition: transform 290ms cubic-bezier(.2,.9,.24,1);
 }
 .dock-item {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: .16rem; min-width: 0; min-height: 50px; padding: .2rem .15rem; border-radius: 999px; border: 0;
+  gap: .16rem; min-width: 0; min-height: var(--dock-button-size); padding: .2rem .15rem; border-radius: 999px; border: 0;
   background: transparent; color: var(--text-secondary); text-decoration: none; font-size: .66rem; font-weight: 600; line-height: 1.15;
 }
 .dock-item svg { width: 20px; height: 20px; stroke-width: 1.9; }
@@ -137,6 +138,7 @@
 
 .workspace-drawer {
   position: fixed; inset: auto 0 max(.65rem,env(safe-area-inset-bottom));
+  --glass-tint: var(--rail-bg);
   margin: 0 auto; padding: 0;
   width: min(26rem, calc(100vw - 2 * max(.65rem, env(safe-area-inset-left), env(safe-area-inset-right)))); max-width: none;
   max-height: min(72dvh, calc(100dvh - max(.65rem,env(safe-area-inset-top)) - max(.65rem,env(safe-area-inset-bottom))));
@@ -144,6 +146,8 @@
   background: var(--rail-bg); box-shadow: 0 16px 44px #1d102a38;
 }
 .workspace-drawer[open] { display: flex; }
+.workspace-drawer[data-glass-ready] { outline: 1px solid var(--canvas-edge); outline-offset: -1px; }
+.workspace-drawer .rail-close.suki-button { background: var(--surface-muted); }
 .workspace-drawer::backdrop { background: rgba(25,15,36,.38); }
 .workspace-drawer .workspace-rail { flex: 1; padding: .5rem .65rem; }
 .workspace-drawer .rail-link, .workspace-drawer .rail-close { min-height: 44px; }
@@ -170,7 +174,23 @@
 .workspace .chat-list-scroll .list-row-meta { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 1023px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0,1fr) auto; padding: 0; }
+  .workspace {
+    --dock-button-size: max(50px, calc(20px + 1.35rem));
+    --dock-inset: max(.75rem, env(safe-area-inset-bottom));
+    --dock-footprint: calc(var(--dock-button-size) + 10px + .35rem + var(--dock-inset));
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    padding: 0;
+  }
+  .workspace-dock-slot { position: absolute; inset: auto 0 0; }
+  /* Content scrolls under the capsule; the final row can still clear it. */
+  .workspace .page {
+    padding-bottom: calc(var(--dock-footprint) + .75rem);
+    scroll-padding-bottom: calc(var(--dock-footprint) + .75rem);
+  }
+  /* A fixed-height chat has a composer, not a final scrollable row. */
+  .workspace .page:has(.chat) { padding-bottom: var(--dock-footprint); }
   .workspace > .main {
     border: 0; border-radius: 0;
     padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
@@ -181,7 +201,6 @@
   .workspace .chat-head .chat-back { display: inline-flex; }
   .workspace .chat-head { gap: .5rem; padding-inline: .6rem; }
   .workspace .chat-head .suki-chat-actions button { padding-inline: 0; width: 44px; height: 44px; }
-  .workspace .page:has(.chat) { padding-bottom: .45rem; }
 }
 @media (max-width: 640px) {
   .workspace > .main > .topbar {
@@ -198,11 +217,13 @@
 
 /* Titles are short, noninteractive labels. The surrounding cards keep their own corners. */
 .workspace .title-capsule {
-  display: block;
+  display: inline-flex;
+  align-items: center;
   width: fit-content;
   min-width: 0;
   max-width: 100%;
-  padding: .22rem .65rem;
+  min-height: 40px;
+  padding: .35rem .82rem;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface-muted);
@@ -213,18 +234,22 @@
   letter-spacing: normal;
   overflow-wrap: anywhere;
 }
-.workspace .topbar-title .title-capsule {
-  padding-inline: .75rem;
+.workspace .title-capsule--principal {
+  padding-inline: .9rem;
+  --glass-tint: var(--accent-soft);
   background: var(--accent-soft);
   color: var(--accent-soft-text);
   font-size: .875rem;
 }
 .workspace .panel-head > :first-child { min-width: 0; }
+.workspace .panel-head > .inline-actions { align-self: center; }
+.workspace .suki-shortcuts > span { white-space: normal; }
 
 /* Field guidance and list states use quiet capsules; item data stays unboxed. */
 .workspace :is(.field-hint,.field-error,.log-unavailable,.empty p,.panel-head p) {
   display: block; width: fit-content; max-width: 100%; min-width: 0;
   padding: .22rem .58rem;
+  box-shadow: inset 0 1px 0 var(--glass-border);
   border: 1px solid color-mix(in srgb,var(--border) 70%,transparent);
   border-radius: .92rem;
   background: color-mix(in srgb,var(--surface-muted) 62%,var(--surface));

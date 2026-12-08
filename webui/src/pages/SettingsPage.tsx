@@ -1,3 +1,4 @@
+import { SukiButton } from "../components/SukiGlass";
 import { SukiSwitch, SukiTabs } from "../components/SukiControls";
 import { Panel } from "../components/Ui";
 import { useEffect, useState } from "react";
@@ -68,9 +69,9 @@ export function SettingsPage({
               <SukiSwitch label="#suki 回应" checked={current.active} disabled={busy || current.forced_off}
                 theme={theme === "night" ? "dark" : "light"} onChange={enabled => void changeSuki(enabled)} />
               {current.forced_off && current.enabled && (
-                <button type="button" className="btn btn-link" disabled={busy} onClick={() => void changeSuki(false)}>
+                <SukiButton type="button" className="btn btn-link" disabled={busy} onClick={() => void changeSuki(false)}>
                   同时关闭配置中的开关
-                </button>
+                </SukiButton>
               )}
               <p className="field-hint">开启后，收到单独的 #suki 会回复版本和在线时长；关闭后该消息会正常上报。更改立即生效。</p>
               {current.forced_off && <p className="field-hint">启动参数 --no-suki-command 已强制关闭，请移除该参数后开启。</p>}

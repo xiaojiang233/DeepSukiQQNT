@@ -1,3 +1,4 @@
+import { SukiSurface, SukiCapsule } from "./SukiGlass";
 import type { ReactNode } from "react";
 import { Check, CircleAlert, Info, TriangleAlert } from "lucide-react";
 
@@ -32,11 +33,11 @@ export function Panel({
   bodyClassName?: string;
 }) {
   return (
-    <section className="panel">
+    <SukiSurface className="panel">
       {(title || actions) && (
         <header className="panel-head">
           <div>
-            {title && <h2 className="title-capsule">{title}</h2>}
+            {title && <h2><SukiCapsule>{title}</SukiCapsule></h2>}
             {description && <p>{description}</p>}
           </div>
           {actions && <div className="inline-actions">{actions}</div>}
@@ -44,7 +45,7 @@ export function Panel({
       )}
       <div className={bodyClassName ? `panel-body ${bodyClassName}` : "panel-body"}>{children}</div>
       {footer && <footer className="panel-foot">{footer}</footer>}
-    </section>
+    </SukiSurface>
   );
 }
 

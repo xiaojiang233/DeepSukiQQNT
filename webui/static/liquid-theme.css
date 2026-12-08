@@ -1,4 +1,4 @@
-/* Sakura / 玻璃折射集中在主操作，消息与表单保留稳定的不透明底色。 */
+/* Sakura / 玻璃区分标签、控制和卡片；文字始终用有足够对比度的颜色。 */
 :root { --font-sans: "Inter", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif; --sidebar-width: 13.75rem; --content-max: 103rem; --radius-sm: .8rem; --radius-lg: 1.35rem; }
 :root, [data-theme="light"] { --bg:#f4eff8; --surface:#fffbff; --surface-muted:#f6ecf8; --surface-sunken:#f0e5f4; --text:#2c1d38; --text-secondary:#675372; --text-tertiary:#6c5c78; --separator:#e9ddeb; --border:#e6d6e9; --accent-strong:#963a75; --accent-strong-hover:#822e63; --accent-soft-text:#822951; --accent-soft:#f6dcea; --glass-bg:rgba(255,250,255,.84); --glass-border:#fffdff; --shadow-sm:0 6px 18px #5536630d; }
 [data-theme="night"] { --bg:#141020; --text:#faeffb; --text-secondary:#d1bbd9; --text-tertiary:#baacc9; --surface:#22182f; --surface-muted:#2c203a; --surface-sunken:#1b1327; --separator:#382947; --border:#40304d; --glass-bg:rgba(35,26,48,.9); --glass-border:#493752; --accent-soft:#493047; --accent-soft-text:#ffd5ed; }
@@ -137,8 +137,8 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 .suki-button.btn-sm { min-height:32px; }
 .suki-button.btn-icon { min-width:32px; min-height:32px; }
 .suki-button:focus-visible { outline-offset:3px; }
-.suki-input { background:var(--surface-muted); color:var(--text); border:1px solid var(--border); width:100%; }
-.suki-input input { border:0; box-shadow:none; background:transparent; padding:0; min-width:0; color:inherit; }
+.suki-input { position:relative; isolation:isolate; display:flex; background:var(--surface-muted); color:var(--text); border:1px solid var(--border); border-radius:999px; width:100%; min-width:0; }
+.suki-input input { flex:1; min-height:40px; border:0; box-shadow:none; background:transparent; padding:.55rem .85rem; min-width:0; color:inherit; }
 .suki-input input:focus-visible { outline:none; }
 .suki-input:has(input:focus-visible) { outline:2px solid var(--focus-ring); outline-offset:2px; }
 .log-filters .suki-input { min-height:48px; }
@@ -152,7 +152,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 
 /* The secret field keeps its native input; leave room for the adjacent visibility control. */
 .secret-field .inline-actions { flex-wrap:nowrap; }
-.secret-field .inline-actions > input { flex:1; min-width:0; width:auto; }
+.secret-field .inline-actions > .suki-input { flex:1; min-width:0; width:auto; }
 .secret-field .inline-actions > button { flex:none; }
 @media (max-width:640px) {
   .suki-toaster { top:calc(env(safe-area-inset-top, 0px) + 72px) !important; }
@@ -176,3 +176,56 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
   padding: .52rem .55rem .52rem .9rem; min-height: 44px;
 }
 .toast-region .toast:has(.toast-detail) { border-radius: 1.35rem; }
+
+
+/* Shared lens styling for native controls and static card fallbacks. */
+.suki-surface, .title-capsule, .suki-textarea {
+  position: relative;
+  isolation: isolate;
+}
+.suki-surface { --glass-tint: var(--surface); }
+.title-capsule { --glass-tint: var(--surface-muted); }
+.suki-surface.panel, .workspace .chat.suki-surface {
+  background: color-mix(in srgb,var(--surface) 91%,transparent);
+  box-shadow: inset 0 1px 0 var(--glass-border);
+}
+.suki-surface:is(.panel,.chat)[data-glass-ready] {
+  /* The canvas supplies the highlights; retain the card's structural outline. */
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+.suki-surface.panel-actions { overflow: hidden; }
+.panel-actions > .panel-foot { border-top: 0; background: transparent; border-radius: inherit; }
+.workspace .chat.suki-surface .chat-list,
+.workspace .chat.suki-surface .chat-stream { background: transparent; }
+
+.suki-button:is(.btn-link,.btn-ghost,.suki-quick-action),
+.suki-input, .suki-textarea {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--glass-border);
+}
+.suki-button.btn-link { padding-inline: .8rem; text-decoration: none; }
+.suki-button.btn-link:hover:not(:disabled) { text-decoration: underline; }
+.suki-button.suki-quick-action { border-radius: 999px; padding-inline: .65rem; }
+.suki-textarea { min-width: 0; border-radius: var(--radius-sm); }
+.suki-textarea > textarea {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.suki-textarea:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.suki-textarea > textarea:focus-visible { outline: none; box-shadow: none; }
+.suki-file-button:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.suki-file-button:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+
+/* Rows are content. Surface only the focused or selected row, rather than creating a lens for every item. */
+.workspace :is(.list-row,.rail-link,.mention-option,.face-option,.msg-quote):is(:hover,:focus-visible,[aria-current],[aria-selected="true"],.is-active) {
+  background: color-mix(in srgb,var(--accent-soft) 79%,var(--surface));
+  box-shadow: inset 0 1px 0 var(--glass-border), inset 0 0 0 1px var(--border);
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .suki-surface.panel, .workspace .chat.suki-surface { background: var(--surface); }
+}

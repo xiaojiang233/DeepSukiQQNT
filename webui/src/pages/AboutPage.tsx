@@ -1,3 +1,4 @@
+import { SukiSurface, SukiCapsule } from "../components/SukiGlass";
 import { ExternalLink, GitCommitHorizontal, Code2 } from "lucide-react";
 import qqntIcon from "../assets/qqnt-icon.png";
 import { useStatus } from "../app/StatusContext";
@@ -11,10 +12,10 @@ export function AboutPage() {
   const commit = /^[a-f0-9]{40}$/i.test(__BUILD_COMMIT__) ? __BUILD_COMMIT__ : "";
   return (
     <div className="about-page">
-      <section className="about-intro panel">
+      <SukiSurface className="about-intro panel">
         <img src={qqntIcon} alt="DeepSuki QQNT 图标" className="about-icon" />
-        <div><p className="about-eyebrow">ONEBOT 11 · QQNT</p><h2>DeepSuki QQNT</h2><p>QQNT 的 OneBot 服务与管理控制台。</p></div>
-      </section>
+        <div><p className="about-eyebrow">ONEBOT 11 · QQNT</p><h2><SukiCapsule>DeepSuki QQNT</SukiCapsule></h2><p>QQNT 的 OneBot 服务与管理控制台。</p></div>
+      </SukiSurface>
       <Panel title="版本与构建" description="运行中的主程序与当前 WebUI 的构建信息">
         <dl className="about-details">
           <div><dt>QQNT 主程序</dt><dd>{status?.version?.app_version ?? "未获取"}</dd></div>

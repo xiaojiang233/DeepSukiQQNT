@@ -3,8 +3,8 @@ import { ArrowLeft, AtSign, ImagePlus, Info, RefreshCw, Send, Users, MessageCirc
 import { api } from "../api/endpoints";
 import { ApiError, describeError, isAbort, toApiError } from "../api/client";
 import type { Conversation, ConversationTarget, Cursor, GroupMember, Message, Segment } from "../api/types";
-import { SukiInput, SukiTabs } from "../components/SukiControls";
-import { useSukiGlass, SukiButton } from "../components/SukiGlass";
+import { SukiTextarea, SukiFileButton, SukiInput, SukiTabs } from "../components/SukiControls";
+import { useSukiGlass, SukiButton, SukiSurface, SukiCapsule } from "../components/SukiGlass";
 import { GlassSearch, type GlassSearchLayer } from "../components/liquid-glass/glass-search";
 import { GlassButtonGroup, GlassButtonGroupItem } from "../components/liquid-glass/glass-button-group";
 import { MessageBody } from "../components/MessageBody";
@@ -445,11 +445,11 @@ export function MessagesPage({
         </Banner>
       )}
 
-      <div className="chat" data-view={view}>
+      <SukiSurface as="div" className="chat" data-view={view}>
         <aside className="chat-list" aria-label="会话列表">
           <div className="chat-list-head">
             <div className="row-between">
-              <h2 className="title-capsule" ref={listHeading} tabIndex={-1}>会话</h2>
+              <h2 ref={listHeading} tabIndex={-1}><SukiCapsule>会话</SukiCapsule></h2>
               <SukiButton
                 type="button"
                 className="btn btn-ghost btn-icon"
@@ -571,7 +571,7 @@ export function MessagesPage({
 
               <div className="chat-stage">
               <div
-                className="chat-messages"
+                className="chat-messages" data-glass-skip=""
                 ref={listRef}
                 onScroll={(event) => {
                   const element = event.currentTarget;
@@ -632,9 +632,9 @@ export function MessagesPage({
                                 </span>
                               )}
                               {message.source_id && (
-                                <button type="button" className="btn-link" onClick={() => startReply(message)}>
+                                <SukiButton type="button" className="btn-link btn-sm" onClick={() => startReply(message)}>
                                   回复
-                                </button>
+                                </SukiButton>
                               )}
                             </span>
                             <MessageBody
@@ -821,7 +821,7 @@ export function MessagesPage({
                 <label className="sr-only" htmlFor="composer">
                   消息内容
                 </label>
-                <textarea
+                <SukiTextarea
                   id="composer"
                   ref={composerRef}
                   value={text}
@@ -865,7 +865,7 @@ export function MessagesPage({
                 />
                 <div className="chat-composer-bar">
                   <div className="chat-composer-tools">
-                    <label className="btn btn-secondary btn-sm">
+                    <SukiFileButton className="btn btn-secondary btn-sm">
                       <ImagePlus size={14} aria-hidden="true" />
                       添加图片
                       <input
@@ -878,7 +878,7 @@ export function MessagesPage({
                           void pickImage(file);
                         }}
                       />
-                    </label>
+                    </SukiFileButton>
                     <SukiButton
                       type="button"
                       className={picker === "face" ? "btn btn-secondary btn-sm is-active" : "btn btn-secondary btn-sm"}
@@ -919,7 +919,7 @@ export function MessagesPage({
                 aria-label="会话信息"
               >
                 <div>
-                  <h3 className="title-capsule">会话信息</h3>
+                  <h3><SukiCapsule>会话信息</SukiCapsule></h3>
                   <dl className="kv-list">
                     <div className="kv">
                       <dt>类型</dt>
@@ -940,13 +940,13 @@ export function MessagesPage({
                   </dl>
                 </div>
                 <div>
-                  <h3 className="title-capsule">数据范围</h3>
+                  <h3><SukiCapsule>数据范围</SukiCapsule></h3>
                   <p className="chat-side-note">
                     消息来自本服务收到的在线事件和手动同步的历史。断线期间的消息不会自动补齐，页面不会伪造连续的历史记录。
                   </p>
                 </div>
                 <div>
-                  <h3 className="title-capsule">历史限制</h3>
+                  <h3><SukiCapsule>历史限制</SukiCapsule></h3>
                   <p className="chat-side-note">
                     好友历史按当前时间获取，群历史按序号范围读取，范围由 QQNT 接口决定；不能保证完整，也不能保证双向分页。
                   </p>
@@ -981,7 +981,7 @@ export function MessagesPage({
             <EmptyState title="选择一个会话" description="从左侧选择好友或群聊，查看消息并回复。" />
           )}
         </section>
-      </div>
+      </SukiSurface>
     </>
   );
 }

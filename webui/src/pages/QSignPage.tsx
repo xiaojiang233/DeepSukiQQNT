@@ -1,3 +1,4 @@
+import { SukiInput } from "../components/SukiControls";
 import { SukiButton } from "../components/SukiGlass";
 import { useEffect, useMemo, useState } from "react";
 import { Download, ExternalLink, KeyRound, RefreshCw, Save } from "lucide-react";
@@ -295,7 +296,7 @@ export function QSignPage() {
             <div className="form-grid">
               <label className="field">
                 <span className="field-label">worker 数量上限</span>
-                <input
+                <SukiInput
                   value={workersText}
                   inputMode="numeric"
                   onChange={(event) => {
@@ -308,7 +309,7 @@ export function QSignPage() {
               </label>
               <label className="field">
                 <span className="field-label">空闲回收时间（秒）</span>
-                <input
+                <SukiInput
                   value={idleText}
                   inputMode="numeric"
                   onChange={(event) => {

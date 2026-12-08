@@ -4,7 +4,7 @@ import { GlassTabs, type GlassTabsProps } from "./liquid-glass/glass-tabs";
 import { GlassSelect, type GlassSelectProps } from "./liquid-glass/glass-select";
 import { Switch, type SwitchProps } from "./liquid-glass/controls/Switch";
 import { Checkbox, type CheckboxProps } from "./liquid-glass/controls/Checkbox";
-import { GlassInput } from "./liquid-glass/glass-input";
+import { GlassLayer } from "./liquid-glass/glass-layer";
 
 export function SukiTabs<T extends string>({ disabled, ...props }: GlassTabsProps<T> & { disabled?: boolean }) {
   const glass = useSukiGlass();
@@ -52,8 +52,33 @@ export function SukiCheckbox({ label, description, checked, onChange, disabled, 
   );
 }
 
-export function SukiInput({ className, ...props }: Omit<ComponentProps<"input">, "size" | "value" | "defaultValue"> & { value?: string; defaultValue?: string }) {
-  const glass = useSukiGlass();
-  return glass ? <GlassInput {...props} inputClassName={className} className="suki-input" clearable={false} material="tinted" />
-    : <input {...props} className={className} />;
+// Native form fields keep their value, selection and events across effect changes.
+export function SukiInput({ className, ...props }: ComponentProps<"input">) {
+  const enabled = useSukiGlass();
+  return (
+    <div className="suki-input" data-glass-host={enabled ? "" : undefined} data-glass-skip="">
+      {enabled && <GlassLayer material="tinted" swell={false} />}
+      <input {...props} className={className} />
+    </div>
+  );
+}
+
+export function SukiTextarea({ className = "", ...props }: ComponentProps<"textarea">) {
+  const enabled = useSukiGlass();
+  return (
+    <div className="suki-textarea" data-glass-host={enabled ? "" : undefined} data-glass-skip="">
+      {enabled && <GlassLayer material="tinted" swell={false} />}
+      <textarea {...props} className={className} />
+    </div>
+  );
+}
+
+export function SukiFileButton({ children, className = "" }: ComponentProps<"label">) {
+  const enabled = useSukiGlass();
+  return (
+    <label className={`${className} suki-button suki-file-button`} data-glass-host={enabled ? "" : undefined}>
+      {enabled && <GlassLayer material="tinted" pull={false} />}
+      {children}
+    </label>
+  );
 }

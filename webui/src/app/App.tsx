@@ -4,6 +4,7 @@ import { api } from "../api/endpoints";
 import { describeError, onUnauthorized, setCsrfToken } from "../api/client";
 import type { ConversationTarget } from "../api/types";
 import { ToastProvider } from "../components/Toast";
+import { SukiInput } from "../components/SukiControls";
 import { SukiGlassProvider, SukiButton } from "../components/SukiGlass";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePreference } from "../hooks/usePreference";
@@ -84,7 +85,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
         <form className="stack" onSubmit={submit}>
           <label className="field">
             <span className="field-label">管理员密码</span>
-            <input
+            <SukiInput
               type="password"
               name="password"
               autoComplete="current-password"
