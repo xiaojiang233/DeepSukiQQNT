@@ -6,8 +6,7 @@ import { describeError, onUnauthorized, setCsrfToken } from "../api/client";
 import type { ConversationTarget } from "../api/types";
 import { Avatar } from "../components/Avatar";
 import { ToastProvider } from "../components/Toast";
-import { SukiGlassAction, SukiGlassProvider, SukiButton, useSukiGlass } from "../components/SukiGlass";
-import { GlassLayer } from "../components/liquid-glass/glass-layer";
+import { SukiGlassAction, SukiGlassProvider, SukiButton } from "../components/SukiGlass";
 import { Pill } from "../components/Ui";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePreference } from "../hooks/usePreference";
@@ -183,8 +182,6 @@ function Sidebar({
   const nickname = status?.account?.nickname ?? "";
   const online = status?.qq === "online";
   const compact = useMediaQuery("(max-width: 1023px)");
-  const glass = useSukiGlass();
-  const navLens = <GlassLayer material="tinted" tint={0.54} blur={2} pull={false} />;
 
   return (
     <aside className="sidebar suki-sidebar" data-open={open} inert={compact && !open}>
@@ -194,7 +191,6 @@ function Sidebar({
         </div>
         <div className="brand-text">
           <strong>DeepSuki</strong>
-          <span>QQNT CONSOLE</span>
         </div>
       </div>
 
@@ -213,10 +209,8 @@ function Sidebar({
                     type="button"
                     className="nav-item"
                     aria-current={page === item.id ? "page" : undefined}
-                    data-glass-host={glass && page === item.id ? "" : undefined}
                     onClick={() => onNavigate(item.id)}
                   >
-                    {glass && page === item.id && navLens}
                     <Icon size={17} aria-hidden="true" />
                     {item.label}
                   </button>
@@ -228,9 +222,7 @@ function Sidebar({
       </nav>
 
       <button type="button" className="nav-item sidebar-about" aria-current={page === "about" ? "page" : undefined}
-        data-glass-host={glass && page === "about" ? "" : undefined}
         onClick={() => onNavigate("about")}>
-        {glass && page === "about" && navLens}
         <Info size={17} aria-hidden="true" />关于
       </button>
       <div className="sidebar-foot">
