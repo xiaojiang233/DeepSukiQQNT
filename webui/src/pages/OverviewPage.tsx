@@ -257,8 +257,7 @@ export function OverviewPage({
         <SukiGlassCard className="bot-account">
           <Avatar key={botId ?? "offline"} kind="user" id={botId} label={botAccount?.nickname || "Q"} size="lg" />
           <div className="bot-account-copy">
-            <h2 id="bot-account-heading"><SukiCapsule>机器人账号</SukiCapsule></h2>
-            <strong className="bot-account-name" title={botName}>{botName}</strong>
+            <h2 id="bot-account-heading" className="bot-account-name" title={botName}>{botName}</h2>
             <div className="bot-account-meta">
               {botId && <span className="bot-account-id">QQ {botId}</span>}
               <Pill tone={status?.qq === "online" ? "ok" : status?.qq === "offline" ? "warn" : "unknown"}>

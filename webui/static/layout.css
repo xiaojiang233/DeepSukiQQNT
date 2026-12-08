@@ -122,11 +122,16 @@
   text-align: center;
 }
 
-/* Responsive: tablet and below use a navigation drawer */
+/* Phones replace the left rail with the bottom dock. Wider windows keep the rail. */
+
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 @media (max-width: 1023px) {
   .app {
-    grid-template-columns: minmax(0, 1fr);
     padding: var(--sp-3);
     gap: var(--sp-3);
   }

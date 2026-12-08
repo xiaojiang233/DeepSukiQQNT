@@ -1,12 +1,12 @@
 import { SukiInput } from "../components/SukiControls";
 import { SukiButton } from "../components/SukiGlass";
 import { useEffect, useMemo, useState } from "react";
-import { Download, ExternalLink, KeyRound, RefreshCw, Save } from "lucide-react";
+import { Download, ExternalLink, RefreshCw, Save } from "lucide-react";
 import { api } from "../api/endpoints";
 import { ApiError, describeError } from "../api/client";
 import type { QsignSettings } from "../api/types";
-import { EmptyState, ErrorState, SkeletonRows } from "../components/States";
-import { Banner, Panel, Pill, Tag, type Tone } from "../components/Ui";
+import { ErrorState, SkeletonRows } from "../components/States";
+import { Banner, Panel, Pill, type Tone } from "../components/Ui";
 import { ConfirmDialog } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { useResource } from "../hooks/useResource";
@@ -232,7 +232,6 @@ export function QSignPage() {
 
       <Panel
         title="可配置参数"
-        description="保存前会先由签名服务校验；修改后需要重启签名服务才生效"
         actions={
           <SukiButton
             type="button"
@@ -305,7 +304,6 @@ export function QSignPage() {
                     setSaved(false);
                   }}
                 />
-                <span className="field-hint">1 到 64 之间的整数。</span>
               </label>
               <label className="field">
                 <span className="field-label">空闲回收时间（秒）</span>
@@ -318,7 +316,6 @@ export function QSignPage() {
                     setSaved(false);
                   }}
                 />
-                <span className="field-hint">60 到 86400 秒之间的整数。</span>
               </label>
             </div>
 
@@ -335,33 +332,10 @@ export function QSignPage() {
                 <Save size={14} aria-hidden="true" />
                 保存配置
               </SukiButton>
-              <span className="faint">{dirty ? "有未保存的修改" : "当前参数与已保存的一致"}</span>
+              {dirty && <span className="faint">有未保存的修改</span>}
             </div>
           </div>
         )}
-      </Panel>
-
-      <Panel title="管理接口能力" description="来自签名服务的管理接口，不包含签名接口本身">
-        {capabilities.loading && !capabilities.data ? (
-          <SkeletonRows rows={2} />
-        ) : capabilities.error ? (
-          <ErrorState message={describeError(capabilities.error)} onRetry={capabilities.reload} />
-        ) : (capabilities.data?.capabilities?.length ?? 0) === 0 ? (
-          <EmptyState title="未返回能力列表" description="签名服务可能不支持能力发现，或管理令牌未配置。" />
-        ) : (
-          <div className="inline-actions">
-            {capabilities.data?.capabilities?.map((item) => <Tag key={item}>{item}</Tag>)}
-          </div>
-        )}
-      </Panel>
-
-      <Panel title="说明">
-        <div className="inline-actions">
-          <KeyRound size={16} aria-hidden="true" />
-          <span className="muted">
-            WebUI 只通过受保护的管理接口读写 worker 参数，不代理签名接口，也不会用真实待签名内容做连通性测试。
-          </span>
-        </div>
       </Panel>
 
       <ConfirmDialog

@@ -17,20 +17,16 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 .suki-stream-status { display:inline-flex; align-items:center; gap:.4rem; font-size:.72rem; color:var(--text-secondary); }
 .suki-stream-status::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--unknown); }
 .suki-stream-status[data-connected="true"]::before { background:var(--ok); }
-.suki-toolbar {
-  position:relative; isolation:isolate; display:inline-flex; align-items:center; flex:none; min-height:48px;
-  padding:4px; border-radius:999px; background:#fff6fc; color:#462b44;
+.suki-toolbar-btn {
+  box-sizing:border-box; display:grid; place-items:center; flex:none;
+  width:var(--chrome-control, 48px); height:var(--chrome-control, 48px);
+  min-width:var(--chrome-control, 48px); min-height:var(--chrome-control, 48px);
+  padding:0; border:0; border-radius:50%; background:#fff6fc; color:#462b44;
 }
-[data-theme="night"] .suki-toolbar { background:#34273e; color:#fceafa; }
-.suki-toolbar--fallback { box-shadow:inset 0 0 0 1px var(--suki-soft-edge); }
-.suki-toolbar .suki-toolbar-item {
-  display:grid; place-items:center; width:40px; height:40px; padding:0; border:0; border-radius:50%;
-  background:transparent; color:inherit;
-}
-.suki-toolbar .suki-toolbar-item:disabled,.suki-toolbar .suki-toolbar-item[aria-disabled="true"] { opacity:.5; }
-.suki-toolbar .suki-toolbar-item:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-2px; }
-.suki-toolbar-item svg { width:18px; height:18px; }
-.suki-toolbar-rule,.suki-toolbar [role="separator"] { width:1px; height:17px; margin:0; background:currentColor; opacity:.18; }
+[data-theme="night"] .suki-toolbar-btn { background:#34273e; color:#fceafa; }
+.suki-toolbar-btn:disabled,.suki-toolbar-btn[aria-disabled="true"] { opacity:.5; }
+.suki-toolbar-btn:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
+.suki-toolbar-btn svg { width:18px; height:18px; }
 .page-content { display:flex; flex-direction:column; gap:1rem; min-width:0; animation:suki-enter 230ms var(--ease-out) both; }
 .page-content:has(.chat) { flex:1; min-height:0; }
 @keyframes suki-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
@@ -57,8 +53,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 }
 .bot-account .avatar-lg { border-radius:50%; object-fit:cover; box-shadow:0 0 0 1px var(--glass-border); }
 .bot-account-copy { min-width:0; }
-.bot-account h2 { font-size:.72rem; font-weight:600; opacity:.9; margin-bottom:.1rem; }
-.bot-account-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1.16rem; line-height:1.35; }
+.bot-account-name { display:block; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1.16rem; font-weight:650; line-height:1.35; }
 .bot-account-meta { display:flex; align-items:center; flex-wrap:wrap; gap:.28rem .6rem; margin-top:.35rem; }
 .bot-account-id { font-size:.74rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .bot-account-meta .pill { padding:.1rem .38rem; font-size:.65rem; }
@@ -123,6 +118,8 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 .suki-chat-actions { color:var(--text); background:var(--surface-muted); }
 .suki-chat-actions [aria-expanded="true"] { color:var(--accent-soft-text); }
 .suki-select { width:100%; }
+.log-filters > .suki-select { flex:1 1 11rem; width:min(100%, 16rem); }
+.log-filters > .field { flex:1 1 16rem; min-width:min(100%, 14rem); }
 .suki-select [data-glass-host] { background:var(--surface-muted); color:var(--text); border-color:var(--border); }
 .suki-select [role="combobox"] { min-width:0; }
 .suki-switch-row { display:flex; align-items:center; justify-content:space-between; gap:1rem; border-top:1px solid var(--separator); padding-top:.65rem; min-height:48px; }
@@ -164,9 +161,8 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 [data-theme="night"] .suki-toaster button[aria-label="清除"] { color:var(--text); }
 
 @media (forced-colors:active) {
-  .suki-toolbar { border:1px solid ButtonText; }
-  .suki-toolbar .suki-toolbar-item { color:ButtonText; }
-  .suki-toolbar .suki-toolbar-item:focus-visible { outline-color:Highlight; }
+  .suki-toolbar-btn { border:1px solid ButtonText; color:ButtonText; }
+  .suki-toolbar-btn:focus-visible { outline-color:Highlight; }
 }
 
 /* Preserve upstream toast stacking; short notices have a pill silhouette. */
@@ -186,19 +182,18 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 }
 .suki-surface { --glass-tint: var(--surface); }
 .title-capsule { --glass-tint: var(--surface-muted); }
-.suki-surface.panel, .workspace .chat.suki-surface {
+.suki-surface.panel, .workspace .chat-list.suki-surface {
   background: color-mix(in srgb,var(--surface) 91%,transparent);
   border-color: var(--suki-soft-edge);
   box-shadow: none;
 }
-.suki-surface:is(.panel,.chat)[data-glass-ready] {
+.suki-surface:is(.panel,.chat-list)[data-glass-ready] {
   /* Let tone and spacing separate a card, rather than tracing its full rim. */
   outline: none;
 }
 .suki-surface.panel-actions { overflow: hidden; }
 .panel-actions > .panel-foot { border-top: 0; background: transparent; border-radius: inherit; }
-.workspace .chat.suki-surface .chat-list,
-.workspace .chat.suki-surface .chat-stream { background: transparent; }
+.workspace .chat-stream { background: transparent; }
 
 .suki-button:is(.btn-link,.btn-ghost,.suki-quick-action),
 .suki-input, .suki-textarea {
@@ -228,7 +223,7 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
   box-shadow: none;
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .suki-surface.panel, .workspace .chat.suki-surface { background: var(--surface); }
+  .suki-surface.panel, .workspace .chat-list.suki-surface { background: var(--surface); }
 }
 
 /* Don't add a second painted border to library fallbacks. Focus outlines still apply. */
@@ -238,6 +233,6 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 .suki-button.btn-secondary,
 .suki-toaster [data-glass-toast] { border-color: var(--suki-soft-edge); }
 @media (forced-colors: active) {
-  .suki-surface:is(.panel,.chat), .title-capsule,
+  .suki-surface:is(.panel,.chat-list), .title-capsule,
   .suki-input, .suki-textarea { border-color: CanvasText; }
 }

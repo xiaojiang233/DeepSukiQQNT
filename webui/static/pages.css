@@ -1097,10 +1097,16 @@ button.msg-quote:focus-visible {
   background: var(--surface-muted);
 }
 
-.stat span {
+.stat > span {
   display: block;
   font-size: 0.75rem;
   color: var(--text-secondary);
+}
+
+.stat .pill {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 0.35rem;
 }
 
 .stat strong {
@@ -1273,7 +1279,9 @@ button.msg-quote:focus-visible {
 .about-details dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin: 0; text-align: right; }
 .about-details a { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--accent-soft-text); }
 .about-dirty { color: var(--text-tertiary); font-size: 0.75rem; }
-.about-repository { display: flex; align-items: center; gap: var(--sp-3); color: var(--text); text-decoration: none; }
+.about-repositories { display: flex; flex-direction: column; }
+.about-repository { display: flex; align-items: center; gap: var(--sp-3); color: var(--text); text-decoration: none; padding: 0.35rem 0; }
+.about-repositories .about-repository + .about-repository { border-top: 1px solid var(--separator); margin-top: 0.35rem; padding-top: 0.9rem; }
 .about-repository span { flex: 1; min-width: 0; }
 .about-repository strong, .about-repository small { display: block; }
 .about-repository small { color: var(--text-secondary); overflow-wrap: anywhere; margin-top: 0.2rem; }

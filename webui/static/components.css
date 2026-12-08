@@ -802,6 +802,13 @@ dialog.modal::backdrop {
   margin: var(--sp-4) 0;
 }
 
+:is(.field-hint,.field-error,.log-unavailable,.empty,.empty h3,.empty p,.panel-head p,.title-capsule,.notice,.suki-section-meta,.field-label,.chat-day,.rail-label) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
 .code-chip {
   display: inline-block;
   padding: 0.0625rem 0.375rem;

@@ -445,8 +445,8 @@ export function MessagesPage({
         </Banner>
       )}
 
-      <SukiSurface as="div" className="chat" data-view={view}>
-        <aside className="chat-list" aria-label="会话列表">
+      <div className="chat" data-view={view}>
+        <SukiSurface as="aside" className="chat-list" aria-label="会话列表">
           <div className="chat-list-head">
             <div className="row-between">
               <h2 ref={listHeading} tabIndex={-1}><SukiCapsule>会话</SukiCapsule></h2>
@@ -513,18 +513,20 @@ export function MessagesPage({
                     label={item.name || item.peer}
                   />
                   <span className="list-row-main">
-                    <span className="list-row-title">{item.name || item.peer}</span>
+                    <span className="chat-conversation-line">
+                      <span className="list-row-title">{item.name || item.peer}</span>
+                      <span className="list-row-meta">{formatTimeOfDay(item.time)}</span>
+                    </span>
                     <span className="list-row-sub">
                       {item.direction === "out" ? "我：" : ""}
                       {messageText(item.message) || "[空消息]"}
                     </span>
                   </span>
-                  <span className="list-row-meta">{formatTimeOfDay(item.time)}</span>
                 </button>
               ))
             )}
           </div>
-        </aside>
+        </SukiSurface>
 
         <section className="chat-stream" aria-label="消息">
           {current ? (
@@ -981,7 +983,7 @@ export function MessagesPage({
             <EmptyState title="选择一个会话" description="从左侧选择好友或群聊，查看消息并回复。" />
           )}
         </section>
-      </SukiSurface>
+      </div>
     </>
   );
 }

@@ -1,9 +1,8 @@
 import { useEffect, useRef, type MouseEvent } from "react";
-import { Ellipsis, Info, LogOut, Moon, RefreshCw, Sun, X } from "lucide-react";
+import { Ellipsis, Info, LogOut, Moon, RefreshCw, Sun } from "lucide-react";
 import qqntIcon from "../assets/qqnt-icon.png";
 import { Avatar } from "../components/Avatar";
-import { useSukiGlass, SukiCapsule, SukiButton } from "../components/SukiGlass";
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "../components/liquid-glass/glass-button-group";
+import { useSukiGlass, SukiButton, SukiCapsule, panelOptics } from "../components/SukiGlass";
 import { GlassLayer } from "../components/liquid-glass/glass-layer";
 import { NAV_GROUPS, findPage, pageVisibleOffline, type PageId } from "./nav";
 import { useStatus } from "./StatusContext";
@@ -19,45 +18,30 @@ export function Topbar({
 }) {
   const { status: lastStatus, error, reload, loading } = useStatus();
   const status = error ? null : lastStatus;
-  const glass = useSukiGlass();
   const meta = findPage(page);
   const themeLabel = theme === "night" ? "切换到樱日主题" : "切换到樱夜主题";
-  const themeIcon = theme === "night" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />;
+  const themeIcon = theme === "night" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />;
   const streamLabel = status === null ? "事件流未知" : status.event_stream ? "事件流已连接" : "事件流未连接";
 
   return (
     <header className="topbar">
+      <div className="topbar-scrim" aria-hidden="true" />
       <div className="topbar-leading">
         <div className="topbar-title">
           <h1><SukiCapsule principal>{meta.label}</SukiCapsule></h1>
-          <p>{meta.description}</p>
         </div>
       </div>
       <div className="topbar-actions">
         {page !== "overview" && <span className="suki-stream-status hide-mobile" data-connected={status?.event_stream === true}>
           {streamLabel}
         </span>}
-        {glass ? (
-          <GlassButtonGroup aria-label="页面操作" size="lg" material="tinted" className="suki-toolbar">
-            <GlassButtonGroupItem className="suki-toolbar-item" onClick={reload} disabled={loading}
-              aria-label="刷新运行状态" title="刷新运行状态">
-              <RefreshCw aria-hidden="true" />
-            </GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem className="suki-toolbar-item" onClick={onToggleTheme} aria-label={themeLabel} title={themeLabel}>
-              {themeIcon}
-            </GlassButtonGroupItem>
-          </GlassButtonGroup>
-        ) : (
-          <div role="group" aria-label="页面操作" className="suki-toolbar suki-toolbar--fallback">
-            <button type="button" className="suki-toolbar-item" onClick={reload} disabled={loading}
-              aria-label="刷新运行状态" title="刷新运行状态"><RefreshCw aria-hidden="true" /></button>
-            <span className="suki-toolbar-rule" aria-hidden="true" />
-            <button type="button" className="suki-toolbar-item" onClick={onToggleTheme} aria-label={themeLabel} title={themeLabel}>
-              {themeIcon}
-            </button>
-          </div>
-        )}
+        <SukiButton type="button" className="suki-toolbar-btn" onClick={reload} disabled={loading}
+          aria-label="刷新运行状态" title="刷新运行状态">
+          <RefreshCw size={18} aria-hidden="true" />
+        </SukiButton>
+        <SukiButton type="button" className="suki-toolbar-btn" onClick={onToggleTheme} aria-label={themeLabel} title={themeLabel}>
+          {themeIcon}
+        </SukiButton>
       </div>
     </header>
   );
@@ -76,7 +60,6 @@ type NavigationProps = {
 export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, onNavigate, onLogout }: NavigationProps) {
   const { status } = useStatus();
   const dialog = useRef<HTMLDialogElement>(null);
-  const dismissButton = useRef<HTMLButtonElement>(null);
   const lastButton = useRef<HTMLButtonElement>(null);
   const accountId = status?.account?.user_id ? String(status.account.user_id) : "";
   const nickname = status?.account?.nickname ?? "";
@@ -88,8 +71,10 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
   useEffect(() => {
     const drawer = dialog.current;
     if (!drawer) return;
-    if (open && !drawer.open) drawer.showModal();
-    else if (!open && drawer.open) drawer.close();
+    if (open && !drawer.open) {
+      drawer.showModal();
+      drawer.querySelector<HTMLElement>(".rail-link")?.focus();
+    } else if (!open && drawer.open) drawer.close();
     return () => { if (drawer.open) drawer.close(); };
   }, [compact, open]);
 
@@ -101,13 +86,10 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
   }
 
   const contents = <>
-    <div className="rail-brand">
+    {!compact && <div className="rail-brand">
       <img src={qqntIcon} alt="" width="28" height="28" />
-      <strong>{compact ? "更多" : "DeepSuki QQNT"}</strong>
-      {compact && <SukiButton ref={dismissButton} type="button" className="rail-close" onClick={onDismiss} aria-label="关闭更多" autoFocus>
-        <X size={18} aria-hidden="true" />
-      </SukiButton>}
-    </div>
+      <strong>DeepSuki QQNT</strong>
+    </div>}
     <nav className="rail-nav" aria-label="主导航">
       {NAV_GROUPS.map((group) => {
         const items = group.items.filter(({ id }) => (online || pageVisibleOffline(id)) && (!compact || !primary.includes(id)));
@@ -133,9 +115,9 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
         <strong title={nickname || "管理员"}>{nickname || "管理员"}</strong>
         <span>{accountId ? `QQ ${accountId}` : "未获取账号"}</span>
       </div>
-      <SukiButton ref={lastButton} type="button" className="rail-close" onClick={onLogout} aria-label="退出登录" title="退出登录">
+      <button ref={lastButton} type="button" className="rail-close" onClick={onLogout} aria-label="退出登录" title="退出登录">
         <LogOut size={16} aria-hidden="true" />
-      </SukiButton>
+      </button>
     </div>
   </>;
 
@@ -144,7 +126,17 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
       <div className="workspace-dock-slot">
         <nav className="workspace-dock" aria-label="底部导航" data-active-slot={activeSlot}
           data-glass-host={glass ? "" : undefined}>
-          {glass && <GlassLayer tint={0.76} blur={6} swell={false} />}
+          {glass && <GlassLayer tint={0.46} blur={14} swell={false} optics={{
+            ...panelOptics,
+            refraction: 0.42,
+            bendDepth: 0.55,
+            bendCurve: 8,
+            rim: 0.28,
+            reflection: 0.2,
+            bevel: 0.18,
+            mirror: 0.55,
+            borderAlpha: 0.34,
+          }} />}
           <span className="dock-selection" aria-hidden="true" />
           {primary.map((id) => {
             const { icon: Icon } = findPage(id);
@@ -165,15 +157,23 @@ export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, on
         onCancel={(event) => { event.preventDefault(); onDismiss(); }}
         onKeyDown={(event) => {
           if (event.key !== "Tab") return;
-          const edge = event.shiftKey ? dismissButton.current : lastButton.current;
+          const items = [...event.currentTarget.querySelectorAll<HTMLElement>("a, button")];
+          const edge = event.shiftKey ? items[0] : items[items.length - 1];
           if (event.target !== edge) return;
           event.preventDefault();
-          (event.shiftKey ? lastButton.current : dismissButton.current)?.focus();
+          (event.shiftKey ? items[items.length - 1] : items[0])?.focus();
         }}
         onClick={(event) => { if (event.target === event.currentTarget) onDismiss(); }}>
-        {open && glass && <GlassLayer tint={0.91} blur={7} swell={false} />}
+        {open && glass && <GlassLayer tint={0.55} blur={12} swell={false} optics={{
+          ...panelOptics, refraction: 0.36, bendDepth: 0.45, rim: 0.24, reflection: 0.18, mirror: 0.4, borderAlpha: 0.3,
+        }} />}
         <div className="workspace-rail">{contents}</div>
       </dialog>
     </>
-  ) : <aside className="workspace-rail">{contents}</aside>;
+  ) : (
+    <aside className="workspace-rail" data-glass-host={glass ? "" : undefined}>
+      {glass && <GlassLayer tint={0.86} blur={4} swell={false} optics={{ ...panelOptics, mirror: 0 }} />}
+      {contents}
+    </aside>
+  );
 }

@@ -129,7 +129,7 @@ function Shell({
   const [page, navigate] = useHashPage();
   const [menuOpen, setMenuOpen] = useState(false);
   const [pendingConversation, setPendingConversation] = useState<ConversationTarget | null>(null);
-  const compact = useMediaQuery("(max-width: 1023px)");
+  const compact = useMediaQuery("(max-width: 760px)");
 
   const pageRef = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
