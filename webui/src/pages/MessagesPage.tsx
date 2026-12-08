@@ -13,6 +13,7 @@ import { Avatar } from "../components/Avatar";
 import { EmptyState, ErrorState, SkeletonRows } from "../components/States";
 import { Banner, Tag } from "../components/Ui";
 import { useToast } from "../components/Toast";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useResource } from "../hooks/useResource";
 import { useVisibleInterval } from "../hooks/useVisibleInterval";
 import { useStatus } from "../app/StatusContext";
@@ -75,6 +76,18 @@ export function MessagesPage({
 
   const [current, setCurrent] = useState<ConversationTarget | null>(null);
   const [view, setView] = useState<"list" | "chat">("list");
+  const compact = useMediaQuery("(max-width: 760px)");
+  const chatHeading = useRef<HTMLElement>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  const previousView = useRef(view);
+  useEffect(() => {
+    if (view === previousView.current) return;
+    previousView.current = view;
+    if (!compact) return;
+    const focusTarget = view === "chat" ? chatHeading.current : selectedRow.current || listHeading.current;
+    focusTarget?.focus({ preventScroll: true });
+  }, [compact, view]);
   const [infoOpen, setInfoOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [chatKind, setChatKind] = useState<"all" | "group" | "private">("all");
@@ -436,7 +449,7 @@ export function MessagesPage({
         <aside className="chat-list" aria-label="会话列表">
           <div className="chat-list-head">
             <div className="row-between">
-              <h2>会话</h2>
+              <h2 ref={listHeading} tabIndex={-1}>会话</h2>
               <SukiButton
                 type="button"
                 className="btn btn-ghost btn-icon"
@@ -489,6 +502,7 @@ export function MessagesPage({
                   type="button"
                   className="list-row"
                   aria-current={current?.kind === item.kind && current.peer === item.peer}
+                  ref={current?.kind === item.kind && current.peer === item.peer ? selectedRow : undefined}
                   onClick={() =>
                     openConversation({ kind: item.kind, peer: item.peer, name: item.name || item.peer })
                   }
@@ -518,7 +532,7 @@ export function MessagesPage({
               <header className="chat-head">
                 <SukiButton
                   type="button"
-                  className="btn btn-ghost btn-icon only-mobile"
+                  className="btn btn-ghost btn-icon chat-back"
                   onClick={() => setView("list")}
                   aria-label="返回会话列表"
                 >
@@ -526,13 +540,13 @@ export function MessagesPage({
                 </SukiButton>
                 <Avatar kind={current.kind === "group" ? "group" : "user"} id={current.peer} label={current.name} />
                 <div className="chat-head-text">
-                  <strong>{current.name || current.peer}</strong>
+                  <strong ref={chatHeading} tabIndex={-1}>{current.name || current.peer}</strong>
                   <span>
                     {current.kind === "group" ? "群聊" : "私聊"} · {current.peer}
                   </span>
                 </div>
                 {glass ? (
-                  <GlassButtonGroup className="suki-chat-actions" size="md" aria-label="当前会话操作">
+                  <GlassButtonGroup className="suki-chat-actions" size={compact ? "lg" : "md"} aria-label="当前会话操作">
                     <GlassButtonGroupItem aria-label="同步近期消息" title="同步近期消息" disabled={syncing} onClick={() => void syncHistory()}>
                       <RefreshCw aria-hidden="true" />
                     </GlassButtonGroupItem>
@@ -541,27 +555,18 @@ export function MessagesPage({
                       <Info aria-hidden="true" />
                     </GlassButtonGroupItem>
                   </GlassButtonGroup>
-                ) : (<>
-                <SukiButton
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => void syncHistory()}
-                  disabled={syncing}
-                >
-                  {syncing && <span className="spinner" aria-hidden="true" />}
-                  同步近期消息
-                </SukiButton>
-                <SukiButton
-                  type="button"
-                  className={infoOpen ? "btn btn-ghost btn-icon chat-info-toggle is-active" : "btn btn-ghost btn-icon chat-info-toggle"}
-                  onClick={() => setInfoOpen((open) => !open)}
-                  aria-label="会话信息"
-                  aria-expanded={infoOpen}
-                  aria-controls="chat-side-panel"
-                >
-                  <Info size={16} aria-hidden="true" />
-                </SukiButton>
-                </>)}
+                ) : (
+                  <div className="suki-chat-actions chat-actions-native" role="group" aria-label="当前会话操作">
+                    <button type="button" disabled={syncing} onClick={() => void syncHistory()}
+                      aria-label="同步近期消息" title="同步近期消息">
+                      {syncing ? <span className="spinner" aria-hidden="true" /> : <RefreshCw size={16} aria-hidden="true" />}
+                    </button>
+                    <button type="button" onClick={() => setInfoOpen(open => !open)}
+                      aria-label="会话信息" title="会话信息" aria-expanded={infoOpen} aria-controls="chat-side-panel">
+                      <Info size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </header>
 
               <div className="chat-stage">

@@ -9,6 +9,7 @@ import {
   QrCode,
   Radio,
   RefreshCw,
+  ShieldCheck,
   Server,
 } from "lucide-react";
 import { api } from "../api/endpoints";
@@ -39,7 +40,9 @@ export function OverviewPage({
   onNavigate: (page: PageId) => void;
   onOpenConversation: (target: ConversationTarget) => void;
 }) {
-  const { status, error, loading, updatedAt, reload } = useStatus();
+  const { status: lastStatus, error, loading, updatedAt, reload } = useStatus();
+  // A failed poll must not claim the last successful result is current.
+  const status = error ? null : lastStatus;
   const conversations = useResource((signal) => api.conversations(signal), []);
   const logs = useResource((signal) => api.logs(signal), []);
 
@@ -189,6 +192,9 @@ export function OverviewPage({
     return [qq, onebot, stream, qsign];
   }, [status, loading, error]);
 
+  const attention = tiles.filter((tile) => tile.tone === "warn" || tile.tone === "danger" || tile.tone === "unknown").length;
+  const healthLabel = !status ? (loading ? "正在检查…" : "状态未知") : attention === 0 ? "全部正常" : `${attention} 项需查看`;
+
   const recentConversations = conversations.data?.items.slice(0, 6) ?? [];
   const recentEvents = logs.data?.items.slice(0, 8) ?? [];
 
@@ -223,30 +229,12 @@ export function OverviewPage({
         </div>
       )}
 
-
-      <section className="suki-hero" aria-label="概览快捷操作">
-        <div className="suki-hero-art" aria-hidden="true" />
-        <div className="suki-hero-copy">
-          <span className="suki-kicker">DEEPSUKI QQNT</span>
-          <p>在一处管理 QQ 会话、OneBot 与签名服务。</p>
-          <div className="suki-hero-actions">
-            <SukiGlassAction icon={<ArrowUpRight aria-hidden="true" />}
-              onClick={() => onNavigate(status?.qq === "online" ? "messages" : "login")}>
-              {status?.qq === "online" ? "打开消息中心" : "打开 QQ 登录"}
-            </SukiGlassAction>
-            <button type="button" className="suki-hero-link" onClick={() => onNavigate("logs")}>查看运行日志</button>
-          </div>
-        </div>
-        <SukiGlassCard className="suki-signal">
-          <span className="suki-signal-caption"><Activity size={15} aria-hidden="true" /> QQ 会话</span>
-          <strong>{status === null ? "等待读取" : status.qq === "online" ? "在线" : status.qq === "offline" ? "未在线" : "状态未知"}</strong>
-          <span className="suki-signal-meta">最近检查 · {observed}</span>
-        </SukiGlassCard>
-      </section>
-
       <section className="suki-health panel" aria-labelledby="suki-health-title">
         <div className="panel-head">
-          <h2 id="suki-health-title">服务状态</h2>
+          <div className="suki-health-heading">
+            <h2 id="suki-health-title">服务状态</h2>
+            <Pill tone={status ? (attention ? "warn" : "ok") : "unknown"}>{healthLabel}</Pill>
+          </div>
           <span className="suki-section-meta">最近检查 · {observed}</span>
         </div>
         <div className="status-grid">
@@ -266,6 +254,24 @@ export function OverviewPage({
             );
           })}
         </div>
+      </section>
+
+      <section className="suki-hero" aria-label="概览快捷操作">
+        <div className="suki-hero-art" aria-hidden="true" />
+        <div className="suki-hero-copy">
+          <h2>快捷操作</h2>
+          <div className="suki-hero-actions">
+            <SukiGlassAction icon={<ArrowUpRight aria-hidden="true" />}
+              onClick={() => onNavigate(status?.qq === "online" ? "messages" : "login")}>
+              {status?.qq === "online" ? "打开消息中心" : "打开 QQ 登录"}
+            </SukiGlassAction>
+            <button type="button" className="suki-hero-link" onClick={() => onNavigate("logs")}>查看运行日志</button>
+          </div>
+        </div>
+        <SukiGlassCard className="suki-signal">
+          <span className="suki-signal-caption"><ShieldCheck size={15} aria-hidden="true" /> <span>{status?.account?.nickname || "当前会话"}</span></span>
+          <strong>{status?.qq === "online" ? "在线" : status?.qq === "offline" ? "未在线" : "状态未知"}</strong>
+        </SukiGlassCard>
       </section>
 
       <nav className="suki-shortcuts" aria-label="快捷入口">
