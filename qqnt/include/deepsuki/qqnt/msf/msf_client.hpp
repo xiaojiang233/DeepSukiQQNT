@@ -17,7 +17,8 @@ struct MsfOptions {
     std::uint16_t port{8080};
     std::string proxyHost;  // empty = direct connection
     std::uint16_t proxyPort{0};
-    std::string dohUrl{"https://dns.alidns.com/resolve"};
+    // Empty uses built-in resolvers only for the default public MSF hostname.
+    std::string backupDnsServers;
 };
 
 // MSF transport over Trantor: optional HTTP CONNECT proxy, then raw frames

@@ -1,3 +1,12 @@
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -28,6 +37,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace deepsuki::qqnt;
@@ -1408,118 +1418,168 @@ TEST_CASE("SecurityChannelProxy relays pre-login and post-login O3 requests and 
     thread.wait();
 }
 
-TEST_CASE("MsfClient always queries DoH first for non-local domains and skips fake-IPs",
-          "[msf][doh]") {
-    trantor::EventLoopThread thread("msf-doh-test");
+
+namespace {
+
+#ifdef _WIN32
+using TestSocket = SOCKET;
+constexpr TestSocket kInvalidSocket = INVALID_SOCKET;
+#else
+using TestSocket = int;
+constexpr TestSocket kInvalidSocket = -1;
+#endif
+
+class MockBackupDns {
+public:
+    MockBackupDns(bool fakeOnly, bool truncate)
+        : fakeOnly_(fakeOnly), truncate_(truncate), socket_(socket(AF_INET, SOCK_DGRAM, 0)) {}
+    ~MockBackupDns() {
+        worker_.request_stop();
+        if (worker_.joinable()) worker_.join();
+        if (socket_ == kInvalidSocket) return;
+#ifdef _WIN32
+        closesocket(socket_);
+#else
+        close(socket_);
+#endif
+    }
+
+    unsigned short start() {
+        if (socket_ == kInvalidSocket) return 0;
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (bind(socket_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) return 0;
+        auto len = static_cast<SocketLength>(sizeof(addr));
+        if (getsockname(socket_, reinterpret_cast<sockaddr*>(&addr), &len) != 0) return 0;
+        worker_ = std::jthread([this](std::stop_token token) {
+            while (!token.stop_requested()) {
+                fd_set readable;
+                FD_ZERO(&readable);
+                FD_SET(socket_, &readable);
+                timeval wait{0, 50000};
+#ifdef _WIN32
+                if (select(0, &readable, nullptr, nullptr, &wait) <= 0) continue;
+#else
+                if (select(socket_ + 1, &readable, nullptr, nullptr, &wait) <= 0) continue;
+#endif
+                reply();
+            }
+        });
+        return ntohs(addr.sin_port);
+    }
+
+    std::atomic<int> queries{0};
+
+    std::string responseFor(std::string_view packet, bool overTcp) const {
+        if (packet.size() < 17) return {};
+        std::size_t end = 12;
+        while (end < packet.size() && packet[end]) {
+            end += 1 + static_cast<unsigned char>(packet[end]);
+        }
+        if (end + 5 > packet.size()) return {};
+        const bool truncated = truncate_ && !overTcp;
+        const bool isA = !truncated && packet[end + 1] == 0 && packet[end + 2] == 1;
+        std::string response(packet.substr(0, end + 5));
+        response[2] = static_cast<char>(truncated ? 0x83 : 0x81);
+        response[3] = static_cast<char>(0x80);
+        response[6] = response[8] = response[9] = response[10] = response[11] = 0;
+        response[7] = isA ? 1 : 0;
+        if (isA) {
+            const std::array<unsigned char, 16> record{
+                0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 30, 0, 4,
+                static_cast<unsigned char>(fakeOnly_ ? 198 : 127),
+                static_cast<unsigned char>(fakeOnly_ ? 18 : 0), 0, 1
+            };
+            response.append(reinterpret_cast<const char*>(record.data()), record.size());
+        }
+        return response;
+    }
+
+private:
+#ifdef _WIN32
+    using SocketLength = int;
+#else
+    using SocketLength = socklen_t;
+#endif
+    void reply() {
+        sockaddr_in peer{};
+        auto peerLen = static_cast<SocketLength>(sizeof(peer));
+        std::array<char, 512> packet{};
+        const auto n = recvfrom(socket_, packet.data(), static_cast<int>(packet.size()), 0,
+                                reinterpret_cast<sockaddr*>(&peer), &peerLen);
+        if (n <= 0) return;
+        const auto response = responseFor({packet.data(), static_cast<std::size_t>(n)}, false);
+        if (response.empty()) return;
+        ++queries;
+        sendto(socket_, response.data(), static_cast<int>(response.size()), 0,
+               reinterpret_cast<sockaddr*>(&peer), peerLen);
+    }
+    bool fakeOnly_;
+    bool truncate_;
+    TestSocket socket_;
+    std::jthread worker_;
+};
+
+} // namespace
+
+TEST_CASE("MsfClient uses numeric backup DNS when system DNS cannot resolve the endpoint",
+          "[msf][dns]") {
+    const int scenario = GENERATE(0, 1, 2);
+    const bool fakeOnly = scenario == 1;
+    const bool truncate = scenario == 2;
+    trantor::EventLoopThread thread("msf-dns-test");
     thread.run();
     auto* loop = thread.getLoop();
+    MockBackupDns dns(fakeOnly, truncate);
+    const auto dnsPort = dns.start();
+    REQUIRE(dnsPort != 0);
+    std::atomic<int> tcpQueries{0};
+    trantor::TcpServer dnsTcp(loop, trantor::InetAddress("127.0.0.1", dnsPort), "MockDnsTcp", true, false);
+    dnsTcp.setRecvMessageCallback([&](const trantor::TcpConnectionPtr& conn, trantor::MsgBuffer* buf) {
+        while (buf->readableBytes() >= 2) {
+            const auto length = static_cast<std::size_t>(
+                (static_cast<unsigned char>(buf->peek()[0]) << 8) |
+                static_cast<unsigned char>(buf->peek()[1]));
+            if (buf->readableBytes() < length + 2) return;
+            const auto response = dns.responseFor({buf->peek() + 2, length}, true);
+            buf->retrieve(length + 2);
+            if (response.empty()) continue;
+            std::string reply{static_cast<char>(response.size() >> 8), static_cast<char>(response.size() & 255)};
+            reply += response;
+            ++tcpQueries;
+            conn->send(reply);
+        }
+    });
+
+    trantor::TcpServer msfServer(loop, trantor::InetAddress("127.0.0.1", 0), "MockMsf", true, false);
+    std::promise<void> started;
+    auto startedFuture = started.get_future();
+    loop->runInLoop([&] { dnsTcp.start(); msfServer.start(); started.set_value(); });
+    startedFuture.wait();
 
     {
-        trantor::TcpServer dohServer(loop, trantor::InetAddress("127.0.0.1", 0), "MockDoH", true, false);
-        trantor::TcpServer msfServer(loop, trantor::InetAddress("127.0.0.1", 0), "MockMsf", true, false);
-        std::atomic<int> dohRequests{0};
-        std::string lastPath;
-        std::mutex reqMutex;
-        dohServer.setRecvMessageCallback(
-            [&](const trantor::TcpConnectionPtr& conn, trantor::MsgBuffer* buf) {
-                const std::string req(buf->peek(), buf->readableBytes());
-                buf->retrieveAll();
-                if (req.find("\r\n\r\n") == std::string::npos) return;
-                const auto sp1 = req.find(' ');
-                const auto sp2 = sp1 == std::string::npos ? std::string::npos : req.find(' ', sp1 + 1);
-                {
-                    std::lock_guard lock(reqMutex);
-                    if (sp1 != std::string::npos && sp2 != std::string::npos) {
-                        lastPath = req.substr(sp1 + 1, sp2 - sp1 - 1);
-                    }
-                }
-                ++dohRequests;
-                const std::string jsonBody =
-                    R"({"Status":0,"Answer":[{"type":1,"data":"198.18.0.1"},{"type":1,"data":"127.0.0.1"}]})";
-                const std::string reply =
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
-                    std::to_string(jsonBody.size()) + "\r\nConnection: close\r\n\r\n" + jsonBody;
-                conn->send(reply);
-                conn->shutdown();
-            });
-
-        std::promise<void> started;
-        auto startedFut = started.get_future();
-        loop->runInLoop([&] {
-            dohServer.start();
-            msfServer.start();
-            started.set_value();
-        });
-        startedFut.wait();
-
-        const std::uint16_t dohPort = dohServer.address().toPort();
-        const std::uint16_t msfPort = msfServer.address().toPort();
-
+        std::promise<std::string> ready;
+        auto result = ready.get_future();
         msf::MsfClient client(loop);
         msf::MsfOptions opts;
         opts.host = "msf.example.test";
-        opts.port = msfPort;
-        opts.dohUrl = "http://127.0.0.1:" + std::to_string(dohPort) + "/resolve";
-
-        std::promise<std::string> readyPromise;
-        auto readyFut = readyPromise.get_future();
-        client.start(opts, [&](std::string error) {
-            readyPromise.set_value(std::move(error));
-        });
-        REQUIRE(readyFut.wait_for(5s) == std::future_status::ready);
-        CHECK(readyFut.get().empty());
-        CHECK(dohRequests.load() == 1);
-        {
-            std::lock_guard lock(reqMutex);
-            CHECK(lastPath == "/resolve?name=msf.example.test&type=1");
+        opts.port = msfServer.address().toPort();
+        opts.backupDnsServers = "127.0.0.1:" + std::to_string(dnsPort);
+        client.start(opts, [&](std::string error) { ready.set_value(std::move(error)); });
+        REQUIRE(result.wait_for(5s) == std::future_status::ready);
+        const auto error = result.get();
+        INFO(error);
+        CHECK(dns.queries.load() > 0);
+        CHECK((tcpQueries.load() > 0) == truncate);
+        if (fakeOnly) {
+            CHECK(error.find("backup DNS: only returned fake-IPs") != std::string::npos);
+        } else {
+            CHECK(error.empty());
         }
-        client.stop();
-
-        // When DoH fails on a non-resolvable domain, system DNS fallback runs and reports DoH failure.
-        trantor::TcpServer failDohServer(loop, trantor::InetAddress("127.0.0.1", 0), "FailDoH", true, false);
-        failDohServer.setRecvMessageCallback(
-            [](const trantor::TcpConnectionPtr& conn, trantor::MsgBuffer* buf) {
-                buf->retrieveAll();
-                const std::string reply =
-                    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                conn->send(reply);
-                conn->shutdown();
-            });
-        std::promise<void> failStarted;
-        auto failFut = failStarted.get_future();
-        loop->runInLoop([&] {
-            failDohServer.start();
-            failStarted.set_value();
-        });
-        failFut.wait();
-
-        msf::MsfClient failClient(loop);
-        msf::MsfOptions failOpts;
-        failOpts.host = "msf.example.test";
-        failOpts.port = msfPort;
-        failOpts.dohUrl = "http://127.0.0.1:" + std::to_string(failDohServer.address().toPort()) + "/resolve";
-        std::promise<std::string> failReady;
-        auto failReadyFut = failReady.get_future();
-        failClient.start(failOpts, [&](std::string error) {
-            failReady.set_value(std::move(error));
-        });
-        REQUIRE(failReadyFut.wait_for(5s) == std::future_status::ready);
-        const std::string failErr = failReadyFut.get();
-        INFO("failErr=" << failErr);
-        CHECK(failErr.find("DoH") != std::string::npos);
-        failClient.stop();
-
-        std::promise<void> stopped;
-        auto stoppedFut = stopped.get_future();
-        loop->runInLoop([&] {
-            dohServer.stop();
-            failDohServer.stop();
-            msfServer.stop();
-            stopped.set_value();
-        });
-        stoppedFut.wait();
     }
-
-    loop->quit();
-    thread.wait();
+    std::promise<void> stopped;
+    auto stoppedFuture = stopped.get_future();
+    loop->runInLoop([&] { dnsTcp.stop(); msfServer.stop(); stopped.set_value(); });
+    stoppedFuture.wait();
 }

@@ -434,7 +434,8 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 
 - 默认直连。需要经过代理时设置 `proxy` 为 `127.0.0.1:7890` 这样的 `主机:端口`。只支持 HTTP CONNECT 代理。
 - `msf_host` 和 `msf_port` 保持默认值即可，除非你清楚自己在做什么。
-- 默认直连，域名优先通过阿里 DoH（`https://dns.alidns.com/resolve`）解析真实 IPv4 地址（跳过 `localhost`、内网单标签主机名，仅在 DoH 请求失败时回退系统 DNS 并过滤常见 fake-IP 网段），以兼容各类代理工具的 TUN / fake-IP 模式。DoH 解析到的真实地址仍可能被 TUN 路由规则接管；若所有地址连接失败，请检查代理对 `msfwifi.3g.qq.com` 和 TCP 8080 的路由规则，必要时将该域名与相关目标段设为直连。显式配置 `qq.proxy` 时，代理主机按系统 DNS 解析，且代理必须支持 HTTP CONNECT 和目标端口。
+- 默认先使用系统 DNS。默认 QQ 域名解析失败、超时或只返回常见 fake-IP 时，会自动向内置的公共 DNS 地址（阿里 `223.5.5.5`、腾讯 `119.29.29.29`）查询，不需要改参数，也不使用 DoH 或写死 QQ 服务器 IP。备用查询使用普通 DNS（UDP 53，响应截断时用 TCP 53），可能被网络或代理工具接管。自定义 MSF 域名不自动发往公共 DNS。
+- 显式配置 `qq.proxy` 时，仅在本机解析代理地址，由代理处理 QQ 域名。代理必须支持 HTTP CONNECT 和目标端口；失败不会回退到直连。DNS 成功后如果仍连接失败，请检查代理工具对 `msfwifi.3g.qq.com` 和 TCP 8080 的路由。
 
 ---
 

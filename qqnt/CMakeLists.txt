@@ -21,6 +21,7 @@ add_library(deepsuki_qqnt STATIC
     src/codec/sso.cpp
     src/net/http_ws_util.cpp
     src/net/async_http.cpp
+    src/net/backup_dns.cpp
     src/net/resource_loader.cpp
     src/highway/frame.cpp
     src/highway/uploader.cpp
@@ -75,6 +76,7 @@ target_link_libraries(deepsuki_qqnt PUBLIC
 )
 
 if(WIN32)
+    target_link_libraries(deepsuki_qqnt PUBLIC ws2_32)
     target_compile_definitions(deepsuki_qqnt PUBLIC
         NOMINMAX
         WIN32_LEAN_AND_MEAN
