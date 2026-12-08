@@ -1,9 +1,8 @@
 #include "deepsuki/qqnt/msf/msf_client.hpp"
 
 #include "deepsuki/qqnt/codec/wire.hpp"
-#include "deepsuki/qqnt/net/async_http.hpp"
+#include "../net/backup_dns.hpp"
 
-#include <nlohmann/json.hpp>
 #include <trantor/net/EventLoop.h>
 #include <trantor/net/InetAddress.h>
 #include <trantor/net/Resolver.h>
@@ -12,8 +11,6 @@
 #include <trantor/utils/MsgBuffer.h>
 
 #include <cctype>
-#include <expected>
-#include <functional>
 #include <future>
 #include <string>
 #include <string_view>
@@ -43,6 +40,23 @@ bool isFakeIp(const trantor::InetAddress& address) {
     return ip.starts_with("2001:2:") || ip.starts_with("fdfe:dcba:9876:");
 }
 
+// A public resolver must not redirect the built-in QQ endpoint to a private
+// or local target. Private addresses remain valid for custom DNS and MSF hosts.
+bool isPublicAddress(const trantor::InetAddress& address) {
+    const auto bytes = address.toIpNetEndian();
+    if (address.isIpV6()) {
+        // IPv6 global unicast only (also excludes IPv4-mapped and ULA addresses).
+        return bytes.size() == 16 && (static_cast<unsigned char>(bytes[0]) & 0xe0) == 0x20;
+    }
+    if (bytes.size() != 4) return false;
+    const auto a = static_cast<unsigned char>(bytes[0]);
+    const auto b = static_cast<unsigned char>(bytes[1]);
+    return a != 0 && a != 10 && a != 127 && a < 224 &&
+           !(a == 100 && b >= 64 && b <= 127) &&
+           !(a == 169 && b == 254) && !(a == 172 && b >= 16 && b <= 31) &&
+           !(a == 192 && b == 168);
+}
+
 bool isLocalHostname(std::string_view host) {
     std::string lower;
     lower.reserve(host.size());
@@ -55,52 +69,9 @@ bool isLocalHostname(std::string_view host) {
     return lower.find('.') == std::string::npos;
 }
 
-void resolveViaDoh(
-    trantor::EventLoop* loop,
-    const std::string& dohBaseUrl,
-    std::string host,
-    std::function<void(std::expected<std::vector<std::string>, std::string>)> callback) {
-    const char sep = dohBaseUrl.find('?') == std::string::npos ? '?' : '&';
-    const std::string url = dohBaseUrl + sep + "name=" + host + "&type=1";
-    net::asyncHttp(
-        loop, "GET", url, {{"Accept", "application/dns-json"}}, {}, 64 * 1024,
-        [callback = std::move(callback)](std::expected<net::AsyncHttpResponse, std::string> response) mutable {
-            if (!response) {
-                callback(std::unexpected("DoH request failed: " + response.error()));
-                return;
-            }
-            if (response->status != 200) {
-                callback(std::unexpected("DoH returned HTTP " + std::to_string(response->status)));
-                return;
-            }
-            auto document = nlohmann::json::parse(response->body, nullptr, false);
-            if (document.is_discarded()) {
-                callback(std::unexpected("DoH returned invalid JSON"));
-                return;
-            }
-            if (document.value("Status", -1) != 0) {
-                callback(std::unexpected("DoH returned DNS status " + std::to_string(document.value("Status", -1))));
-                return;
-            }
-            std::vector<std::string> addresses;
-            if (document.contains("Answer") && document["Answer"].is_array()) {
-                for (const auto& answer : document["Answer"]) {
-                    if (answer.value("type", 0) != 1) {
-                        continue;
-                    }
-                    const auto ip = answer.value("data", std::string{});
-                    if (!ip.empty()) {
-                        addresses.push_back(ip);
-                    }
-                }
-            }
-            if (addresses.empty()) {
-                callback(std::unexpected("DoH returned no A records"));
-                return;
-            }
-            callback(std::move(addresses));
-        });
-}
+// Do not send custom endpoints to public DNS: they may be internal names.
+constexpr std::string_view kPublicMsfHost = "msfwifi.3g.qq.com";
+constexpr std::string_view kBackupDnsServers = "223.5.5.5,119.29.29.29";
 
 } // namespace
 
@@ -121,27 +92,22 @@ struct MsfClient::Impl : std::enable_shared_from_this<MsfClient::Impl> {
     std::vector<trantor::InetAddress> candidates;
     std::size_t nextCandidate{0};
     bool useProxy{false};
-    bool resolvedViaDoh{false};
-    std::string dohFailure;
+    bool systemDnsPending{false};
+    bool usingBackupDns{false};
+    bool usingPublicBackup{false};
+    std::string backupDnsServers;
+    std::string systemDnsFailure;
+    trantor::TimerId dnsTimer{trantor::InvalidTimerId};
     std::string connectHost;
     std::uint16_t connectPort{0};
 
     void tryNextAddress() {
         if (state == LinkState::Closed) return;
         if (nextCandidate == candidates.size()) {
-            if (resolvedViaDoh) {
-                fail("msf: connect failed to " + connectHost + ":" + std::to_string(connectPort) +
-                     " (all " + std::to_string(candidates.size()) +
-                     " DoH-resolved addresses failed; check proxy routing and firewall)");
-            } else if (!dohFailure.empty()) {
-                fail("msf: connect failed to " + connectHost + ":" + std::to_string(connectPort) +
-                     " (DoH failed: " + dohFailure + "; all " + std::to_string(candidates.size()) +
-                     " system DNS addresses failed)");
-            } else {
-                fail("msf: connect failed to " + connectHost + ":" + std::to_string(connectPort) +
-                     " (all " + std::to_string(candidates.size()) +
-                     " addresses failed; check proxy routing and firewall)");
-            }
+            fail("msf: connect failed to " + connectHost + ":" + std::to_string(connectPort) +
+                 " (all " + std::to_string(candidates.size()) +
+                 (usingBackupDns ? " backup DNS addresses failed; check proxy routing and firewall)"
+                                 : " addresses failed; check proxy routing and firewall)"));
             return;
         }
         const auto address = candidates[nextCandidate++];
@@ -168,12 +134,97 @@ struct MsfClient::Impl : std::enable_shared_from_this<MsfClient::Impl> {
         client->connect();
     }
 
+    void cancelDnsTimer() {
+        if (dnsTimer != trantor::InvalidTimerId) {
+            loop->invalidateTimer(std::exchange(dnsTimer, trantor::InvalidTimerId));
+        }
+    }
+
+    bool appendAddresses(const std::vector<trantor::InetAddress>& addresses) {
+        bool sawFakeIp = false;
+        std::unordered_set<std::string> seen;
+        for (bool ipv6 : {false, true}) {
+            for (const auto& address : addresses) {
+                if (address.isUnspecified() || isZeroAddress(address) || address.isIpV6() != ipv6) continue;
+                if (!useProxy && isFakeIp(address)) {
+                    sawFakeIp = true;
+                    continue;
+                }
+                if (usingBackupDns && usingPublicBackup && !isPublicAddress(address)) continue;
+                auto ip = address.toIp();
+                if (seen.insert(ip).second) candidates.emplace_back(ip, connectPort, ipv6);
+            }
+        }
+        return sawFakeIp;
+    }
+
+    void startBackupDns(std::string reason) {
+        systemDnsPending = false;
+        cancelDnsTimer();
+        if (backupDnsServers.empty()) {
+            fail("msf: " + reason + " for " + connectHost);
+            return;
+        }
+        usingBackupDns = true;
+        systemDnsFailure = std::move(reason);
+        const std::weak_ptr<Impl> weak = shared_from_this();
+        net::resolveWithBackupDns(loop, connectHost, backupDnsServers, [weak](net::DnsResult result) {
+            auto self = weak.lock();
+            if (!self || self->state == LinkState::Closed) return;
+            if (result) {
+                const bool fake = self->appendAddresses(*result);
+                if (!self->candidates.empty()) {
+                    self->tryNextAddress();
+                    return;
+                }
+                result = std::unexpected(fake ? "only returned fake-IPs" : "no usable addresses");
+            }
+            self->fail("msf: DNS failed for " + self->connectHost + " (" +
+                       self->systemDnsFailure + "; backup DNS: " + result.error() + ")");
+        });
+    }
+
+    void resolveHostname() {
+        resolver = trantor::Resolver::newResolver(loop, 10);
+        if (!resolver) {
+            startBackupDns("system DNS resolver unavailable");
+            return;
+        }
+        systemDnsPending = true;
+        const std::weak_ptr<Impl> weak = shared_from_this();
+        if (!backupDnsServers.empty()) {
+            dnsTimer = loop->runAfter(0.8, [weak] {
+                auto self = weak.lock();
+                if (!self || !self->systemDnsPending || self->state == LinkState::Closed) return;
+                self->dnsTimer = trantor::InvalidTimerId;
+                self->startBackupDns("system DNS timed out");
+            });
+        }
+        resolver->resolve(connectHost, trantor::Resolver::ResolverResultsCallback(
+            [weak](const std::vector<trantor::InetAddress>& addresses) {
+                auto self = weak.lock();
+                if (!self || !self->systemDnsPending || self->state == LinkState::Closed) return;
+                self->systemDnsPending = false;
+                self->cancelDnsTimer();
+                const bool fake = self->appendAddresses(addresses);
+                if (self->candidates.empty()) {
+                    self->startBackupDns(fake ? "system DNS only returned fake-IPs" :
+                                                "system DNS returned no usable address");
+                    return;
+                }
+                self->tryNextAddress();
+            }));
+    }
+
     void shutdown() {
         state = LinkState::Closed;
         readyCallback = {};
         frameCallback = {};
         errorCallback = {};
-        resolver.reset();
+        systemDnsPending = false;
+        cancelDnsTimer();
+        // Shutdown can be invoked by a ready callback inside the system resolver.
+        if (resolver) loop->queueInLoop([oldResolver = std::move(resolver)] {});
         if (client) {
             auto oldClient = std::move(client);
             oldClient->stop();
@@ -328,7 +379,6 @@ void MsfClient::start(const MsfOptions& options, ReadyCallback onReady) {
         impl->useProxy = !options.proxyHost.empty();
         impl->connectHost = impl->useProxy ? options.proxyHost : options.host;
         impl->connectPort = impl->useProxy ? options.proxyPort : options.port;
-        const std::weak_ptr<Impl> weak = impl;
         const trantor::InetAddress numeric(impl->connectHost, impl->connectPort,
                                             impl->connectHost.find(':') != std::string::npos);
         if (!numeric.isUnspecified() && !isZeroAddress(numeric)) {
@@ -340,76 +390,14 @@ void MsfClient::start(const MsfOptions& options, ReadyCallback onReady) {
             impl->fail("msf: invalid endpoint");
             return;
         }
-        auto resolveWithSystemDns = [impl, weak]() {
-            impl->resolver = trantor::Resolver::newResolver(impl->loop, 10);
-            if (!impl->resolver) {
-                if (!impl->dohFailure.empty()) {
-                    impl->fail("msf: DoH failed (" + impl->dohFailure + "); DNS resolver unavailable");
-                } else {
-                    impl->fail("msf: DNS resolver unavailable");
-                }
-                return;
+        if (!impl->useProxy && !isLocalHostname(impl->connectHost)) {
+            impl->backupDnsServers = options.backupDnsServers;
+            if (impl->backupDnsServers.empty() && impl->connectHost == kPublicMsfHost) {
+                impl->backupDnsServers = kBackupDnsServers;
+                impl->usingPublicBackup = true;
             }
-            impl->resolver->resolve(impl->connectHost, trantor::Resolver::ResolverResultsCallback(
-                [weak](const std::vector<trantor::InetAddress>& addresses) {
-                    auto active = weak.lock();
-                    if (!active || active->state == LinkState::Closed) return;
-                    bool sawFakeIp = false;
-                    // Prefer IPv4, but preserve every address for connection failures.
-                    for (bool ipv6 : {false, true}) {
-                        for (const auto& address : addresses) {
-                            if (address.isUnspecified() || isZeroAddress(address) ||
-                                address.isIpV6() != ipv6) continue;
-                            if (!active->useProxy && isFakeIp(address)) {
-                                sawFakeIp = true;
-                                continue;
-                            }
-                            active->candidates.emplace_back(address.toIp(), active->connectPort, ipv6);
-                        }
-                    }
-                    if (active->candidates.empty()) {
-                        if (!active->dohFailure.empty()) {
-                            const std::string detail = sawFakeIp
-                                ? "system DNS only returned fake-IPs"
-                                : "system DNS resolution failed for " + active->connectHost;
-                            active->fail("msf: DoH resolution failed (" + active->dohFailure + "); " + detail);
-                        } else {
-                            active->fail("msf: DNS resolution failed for " + active->connectHost);
-                        }
-                        return;
-                    }
-                    active->tryNextAddress();
-                }));
-        };
-
-        if (!impl->useProxy && !isLocalHostname(impl->connectHost) && !options.dohUrl.empty()) {
-            resolveViaDoh(impl->loop, options.dohUrl, impl->connectHost,
-                [weak, resolveWithSystemDns](auto result) {
-                    auto active = weak.lock();
-                    if (!active || active->state == LinkState::Closed) return;
-                    if (result) {
-                        std::unordered_set<std::string> seen;
-                        for (const auto& ip : *result) {
-                            trantor::InetAddress address(ip, active->connectPort, false);
-                            if (!address.isUnspecified() && !isZeroAddress(address) &&
-                                !isFakeIp(address) && seen.insert(address.toIp()).second) {
-                                active->candidates.push_back(address);
-                            }
-                        }
-                        if (!active->candidates.empty()) {
-                            active->resolvedViaDoh = true;
-                            active->tryNextAddress();
-                            return;
-                        }
-                        active->dohFailure = "DoH returned no usable A records";
-                    } else {
-                        active->dohFailure = result.error();
-                    }
-                    resolveWithSystemDns();
-                });
-            return;
         }
-        resolveWithSystemDns();
+        impl->resolveHostname();
     });
 }
 
