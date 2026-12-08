@@ -29,7 +29,7 @@ export function Topbar({
     <header className="topbar">
       <div className="topbar-leading">
         <div className="topbar-title">
-          <h1>{meta.label}</h1>
+          <h1 className="title-capsule">{meta.label}</h1>
           <p>{meta.description}</p>
         </div>
       </div>

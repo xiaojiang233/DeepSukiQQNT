@@ -449,7 +449,7 @@ export function MessagesPage({
         <aside className="chat-list" aria-label="会话列表">
           <div className="chat-list-head">
             <div className="row-between">
-              <h2 ref={listHeading} tabIndex={-1}>会话</h2>
+              <h2 className="title-capsule" ref={listHeading} tabIndex={-1}>会话</h2>
               <SukiButton
                 type="button"
                 className="btn btn-ghost btn-icon"
@@ -919,7 +919,7 @@ export function MessagesPage({
                 aria-label="会话信息"
               >
                 <div>
-                  <h3>会话信息</h3>
+                  <h3 className="title-capsule">会话信息</h3>
                   <dl className="kv-list">
                     <div className="kv">
                       <dt>类型</dt>
@@ -940,13 +940,13 @@ export function MessagesPage({
                   </dl>
                 </div>
                 <div>
-                  <h3>数据范围</h3>
+                  <h3 className="title-capsule">数据范围</h3>
                   <p className="chat-side-note">
                     消息来自本服务收到的在线事件和手动同步的历史。断线期间的消息不会自动补齐，页面不会伪造连续的历史记录。
                   </p>
                 </div>
                 <div>
-                  <h3>历史限制</h3>
+                  <h3 className="title-capsule">历史限制</h3>
                   <p className="chat-side-note">
                     好友历史按当前时间获取，群历史按序号范围读取，范围由 QQNT 接口决定；不能保证完整，也不能保证双向分页。
                   </p>

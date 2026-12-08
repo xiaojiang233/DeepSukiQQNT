@@ -270,7 +270,7 @@ export function QZonePage() {
 
         <section className="zone-stream" aria-label="动态">
           <div className="zone-stream-head">
-            <h2>动态</h2>
+            <h2 className="title-capsule">动态</h2>
             <SukiButton
               type="button"
               className="btn btn-ghost btn-sm"

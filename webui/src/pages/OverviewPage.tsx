@@ -228,7 +228,7 @@ export function OverviewPage({
       <section className="suki-health panel" aria-labelledby="suki-health-title">
         <div className="panel-head">
           <div className="suki-health-heading">
-            <h2 id="suki-health-title">服务状态</h2>
+            <h2 className="title-capsule" id="suki-health-title">服务状态</h2>
             <Pill tone={status ? (attention ? "warn" : "ok") : "unknown"}>{healthLabel}</Pill>
           </div>
           <span className="suki-section-meta">最近检查 · {observed}</span>
@@ -257,7 +257,7 @@ export function OverviewPage({
         <SukiGlassCard className="bot-account">
           <Avatar key={botId ?? "offline"} kind="user" id={botId} label={botAccount?.nickname || "Q"} size="lg" />
           <div className="bot-account-copy">
-            <h2 id="bot-account-heading">机器人账号</h2>
+            <h2 className="title-capsule" id="bot-account-heading">机器人账号</h2>
             <strong className="bot-account-name" title={botName}>{botName}</strong>
             <div className="bot-account-meta">
               {botId && <span className="bot-account-id">QQ {botId}</span>}
@@ -270,7 +270,7 @@ export function OverviewPage({
       </section>
 
       <nav className="suki-shortcuts" aria-label="快捷入口">
-        <span>快捷入口</span>
+        <span className="title-capsule">快捷入口</span>
         <div>
           {([
             { id: "login", label: "QQ 登录", icon: QrCode },

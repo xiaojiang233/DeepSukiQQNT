@@ -295,7 +295,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
         <section className="panel network-list">
           <div className="panel-head">
             <div>
-              <h2>端点列表</h2>
+              <h2 className="title-capsule">端点列表</h2>
               <p>
                 {draft.endpoints.length} / {MAX_ENDPOINTS} 个
               </p>
@@ -349,7 +349,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
         <section className="panel network-editor">
           <div className="panel-head">
             <div>
-              <h2>{endpoint ? endpoint.name || "未命名端点" : "端点详情"}</h2>
+              <h2 className="title-capsule">{endpoint ? endpoint.name || "未命名端点" : "端点详情"}</h2>
               <p>{endpoint ? `${typeLabel(endpoint.type)} · ${endpointTarget(endpoint)}` : "选择左侧端点进行编辑"}</p>
             </div>
             <div className="inline-actions">
@@ -372,7 +372,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
             ) : (
               <div className="stack">
                 <section className="editor-section">
-                  <h3 className="editor-section-title">基本信息</h3>
+                  <h3 className="editor-section-title title-capsule">基本信息</h3>
                   <div className="form-grid">
                     <label className="field">
                       <span className="field-label">名称</span>
@@ -400,7 +400,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
                 </section>
 
                 <section className="editor-section">
-                  <h3 className="editor-section-title">连接</h3>
+                  <h3 className="editor-section-title title-capsule">连接</h3>
                   {usesListener(endpoint.type) ? (
                     <div className="form-grid">
                       <label className="field">
@@ -444,7 +444,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
                 </section>
 
                 <section className="editor-section">
-                  <h3 className="editor-section-title">事件与心跳</h3>
+                  <h3 className="editor-section-title title-capsule">事件与心跳</h3>
                   {endpoint.type === "http" && (
                     <p className="editor-section-note">
                       HTTP 端点没有事件通道，消息格式与心跳对它没有可见效果。
@@ -502,7 +502,7 @@ export function NetworkPage({ theme }: { theme: "light" | "night" }) {
                 </section>
 
                 <section className="editor-section">
-                  <h3 className="editor-section-title">凭据</h3>
+                  <h3 className="editor-section-title title-capsule">凭据</h3>
                   <SecretField
                     label="访问令牌"
                     isSet={endpoint.access_token_set === true}

@@ -36,7 +36,7 @@ export function Panel({
       {(title || actions) && (
         <header className="panel-head">
           <div>
-            {title && <h2>{title}</h2>}
+            {title && <h2 className="title-capsule">{title}</h2>}
             {description && <p>{description}</p>}
           </div>
           {actions && <div className="inline-actions">{actions}</div>}

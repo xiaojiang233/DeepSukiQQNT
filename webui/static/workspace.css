@@ -36,7 +36,6 @@
   border-bottom: 1px solid var(--separator);
 }
 .workspace .topbar-title { min-width: 0; }
-.workspace .topbar-title h1 { font-size: 1.125rem; letter-spacing: -.025em; }
 .workspace .topbar-title p { margin-top: .1rem; }
 .workspace .topbar-actions { gap: .7rem; }
 .workspace .suki-toolbar { margin-inline: 3px; }
@@ -189,7 +188,6 @@
     min-height: 60px;
     padding: max(.35rem,env(safe-area-inset-top)) .65rem .35rem;
   }
-  .workspace .topbar-title h1 { font-size: 1rem; }
   .workspace .page { padding-top: .7rem; }
   .workspace .suki-toolbar .suki-toolbar-item { width: 44px; }
   .workspace .chat-head .btn-icon { min-width: 44px; min-height: 44px; }
@@ -197,6 +195,31 @@
 @media (forced-colors: active) {
   .rail-link[aria-current="page"] { outline: 1px solid Highlight; outline-offset: -1px; }
 }
+
+/* Titles are short, noninteractive labels. The surrounding cards keep their own corners. */
+.workspace .title-capsule {
+  display: block;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  padding: .22rem .65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+.workspace .topbar-title .title-capsule {
+  padding-inline: .75rem;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: .875rem;
+}
+.workspace .panel-head > :first-child { min-width: 0; }
 
 /* Field guidance and list states use quiet capsules; item data stays unboxed. */
 .workspace :is(.field-hint,.field-error,.log-unavailable,.empty p,.panel-head p) {
