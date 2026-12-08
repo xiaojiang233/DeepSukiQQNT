@@ -1,24 +1,19 @@
-import { useEffect, useRef, type MouseEvent, type RefObject } from "react";
-import { Info, LogOut, Menu, Moon, RefreshCw, Sun, X } from "lucide-react";
+import { useEffect, useRef, type MouseEvent } from "react";
+import { Ellipsis, Info, LogOut, Moon, RefreshCw, Sun, X } from "lucide-react";
 import qqntIcon from "../assets/qqnt-icon.png";
 import { Avatar } from "../components/Avatar";
-import { SukiButton, useSukiGlass } from "../components/SukiGlass";
+import { useSukiGlass } from "../components/SukiGlass";
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "../components/liquid-glass/glass-button-group";
+import { GlassLayer } from "../components/liquid-glass/glass-layer";
 import { NAV_GROUPS, findPage, pageVisibleOffline, type PageId } from "./nav";
 import { useStatus } from "./StatusContext";
 
 export function Topbar({
   page,
-  onOpenMenu,
-  menuOpen,
-  menuTrigger,
   theme,
   onToggleTheme,
 }: {
   page: PageId;
-  onOpenMenu: () => void;
-  menuOpen: boolean;
-  menuTrigger: RefObject<HTMLButtonElement | null>;
   theme: "light" | "night";
   onToggleTheme: () => void;
 }) {
@@ -33,10 +28,6 @@ export function Topbar({
   return (
     <header className="topbar">
       <div className="topbar-leading">
-        <SukiButton ref={menuTrigger} type="button" className="btn suki-menu-trigger only-mobile" onClick={onOpenMenu}
-          aria-label="打开导航菜单" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls="workspace-navigation">
-          <Menu size={18} aria-hidden="true" />
-        </SukiButton>
         <div className="topbar-title">
           <h1>{meta.label}</h1>
           <p>{meta.description}</p>
@@ -76,12 +67,13 @@ type NavigationProps = {
   page: PageId;
   compact: boolean;
   open: boolean;
+  onOpen: () => void;
   onDismiss: () => void;
   onNavigate: (page: PageId) => void;
   onLogout: () => void;
 };
 
-export function WorkspaceNavigation({ page, compact, open, onDismiss, onNavigate, onLogout }: NavigationProps) {
+export function WorkspaceNavigation({ page, compact, open, onOpen, onDismiss, onNavigate, onLogout }: NavigationProps) {
   const { status } = useStatus();
   const dialog = useRef<HTMLDialogElement>(null);
   const dismissButton = useRef<HTMLButtonElement>(null);
@@ -89,6 +81,9 @@ export function WorkspaceNavigation({ page, compact, open, onDismiss, onNavigate
   const accountId = status?.account?.user_id ? String(status.account.user_id) : "";
   const nickname = status?.account?.nickname ?? "";
   const online = status?.qq === "online";
+  const glass = useSukiGlass();
+  const primary: PageId[] = ["overview", online ? "messages" : "login", "logs"];
+  const activeSlot = open || !primary.includes(page) ? 3 : primary.indexOf(page);
 
   useEffect(() => {
     const drawer = dialog.current;
@@ -108,14 +103,14 @@ export function WorkspaceNavigation({ page, compact, open, onDismiss, onNavigate
   const contents = <>
     <div className="rail-brand">
       <img src={qqntIcon} alt="" width="28" height="28" />
-      <strong>DeepSuki QQNT</strong>
-      {compact && <button ref={dismissButton} type="button" className="rail-close" onClick={onDismiss} aria-label="关闭导航菜单" autoFocus>
+      <strong>{compact ? "更多" : "DeepSuki QQNT"}</strong>
+      {compact && <button ref={dismissButton} type="button" className="rail-close" onClick={onDismiss} aria-label="关闭更多" autoFocus>
         <X size={18} aria-hidden="true" />
       </button>}
     </div>
     <nav className="rail-nav" aria-label="主导航">
       {NAV_GROUPS.map((group) => {
-        const items = online ? group.items : group.items.filter((item) => pageVisibleOffline(item.id));
+        const items = group.items.filter(({ id }) => (online || pageVisibleOffline(id)) && (!compact || !primary.includes(id)));
         if (items.length === 0) return null;
         return (
           <div className="rail-group" key={group.label}>
@@ -145,17 +140,39 @@ export function WorkspaceNavigation({ page, compact, open, onDismiss, onNavigate
   </>;
 
   return compact ? (
-    <dialog ref={dialog} id="workspace-navigation" className="workspace-drawer" aria-label="导航菜单"
-      onCancel={(event) => { event.preventDefault(); onDismiss(); }}
-      onKeyDown={(event) => {
-        if (event.key !== "Tab") return;
-        const edge = event.shiftKey ? dismissButton.current : lastButton.current;
-        if (event.target !== edge) return;
-        event.preventDefault();
-        (event.shiftKey ? lastButton.current : dismissButton.current)?.focus();
-      }}
-      onClick={(event) => { if (event.target === event.currentTarget) onDismiss(); }}>
-      <div className="workspace-rail">{contents}</div>
-    </dialog>
+    <>
+      <div className="workspace-dock-slot">
+        <nav className="workspace-dock" aria-label="底部导航" data-active-slot={activeSlot}
+          data-glass-host={glass ? "" : undefined}>
+          {glass && <GlassLayer material="tinted" swell={false} />}
+          <span className="dock-selection" aria-hidden="true" />
+          {primary.map((id) => {
+            const { icon: Icon } = findPage(id);
+            const label = id === "overview" ? "概览" : id === "messages" ? "消息" : id === "login" ? "QQ 登录" : "日志";
+            return <a key={id} href={`#${id}`} aria-current={page === id ? "page" : undefined}
+              className="dock-item" onClick={(event) => follow(event, id)}>
+              <Icon aria-hidden="true" /><span>{label}</span>
+            </a>;
+          })}
+          <button type="button" className="dock-item" onClick={onOpen}
+            aria-haspopup="dialog" aria-expanded={open} aria-controls="workspace-navigation"
+            aria-current={!primary.includes(page) ? "true" : undefined}>
+            <Ellipsis aria-hidden="true" /><span>更多</span>
+          </button>
+        </nav>
+      </div>
+      <dialog ref={dialog} id="workspace-navigation" className="workspace-drawer" aria-label="更多页面"
+        onCancel={(event) => { event.preventDefault(); onDismiss(); }}
+        onKeyDown={(event) => {
+          if (event.key !== "Tab") return;
+          const edge = event.shiftKey ? dismissButton.current : lastButton.current;
+          if (event.target !== edge) return;
+          event.preventDefault();
+          (event.shiftKey ? lastButton.current : dismissButton.current)?.focus();
+        }}
+        onClick={(event) => { if (event.target === event.currentTarget) onDismiss(); }}>
+        <div className="workspace-rail">{contents}</div>
+      </dialog>
+    </>
   ) : <aside className="workspace-rail">{contents}</aside>;
 }

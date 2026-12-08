@@ -30,47 +30,37 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 .suki-toolbar .suki-toolbar-item:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-2px; }
 .suki-toolbar-item svg { width:18px; height:18px; }
 .suki-toolbar-rule,.suki-toolbar [role="separator"] { width:1px; height:17px; margin:0; background:currentColor; opacity:.18; }
-.suki-menu-trigger.btn { min-width:48px; min-height:48px; padding:0; border:1px solid var(--border); border-radius:50%; background:var(--surface); color:var(--text); }
 .page-content { display:flex; flex-direction:column; gap:1rem; min-width:0; animation:suki-enter 230ms var(--ease-out) both; }
 .page-content:has(.chat) { flex:1; min-height:0; }
 @keyframes suki-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
 /* Keep the artwork in the content layer; only the compact readout and primary action use glass. */
 .suki-hero {
-  isolation:isolate; position:relative; overflow:hidden; min-height:158px; padding:1rem clamp(1rem,3vw,1.5rem);
+  isolation:isolate; position:relative; overflow:hidden; min-height:166px; padding:1.15rem clamp(1rem,3vw,1.6rem);
   border:1px solid var(--border); border-radius:1.5rem;
   background:linear-gradient(105deg,#fff8fb 8%,#fbeaf4 49%,#ecdfff 100%);
-  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:1rem;
+  display:flex; align-items:center;
 }
 [data-theme="night"] .suki-hero { background:linear-gradient(105deg,#271c31 8%,#33223e 49%,#423359 100%); }
 .suki-hero-art {
   position:absolute; inset:0 0 0 38%; background:url("../src/assets/sakura-orbit.svg") no-repeat right center / auto 132%; pointer-events:none;
 }
 [data-theme="night"] .suki-hero-art { opacity:.7; }
-.suki-hero-copy { position:relative; min-width:0; }
-.suki-hero h2 { font-size:1rem; margin-bottom:.65rem; }
-.suki-hero-actions { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
-.suki-hero-link { color:var(--accent-soft-text); background:none; border:0; min-height:48px; padding:0 .45rem; font-size:.81rem; }
-.suki-hero-link:hover { text-decoration:underline; }
-.suki-glass-action {
-  position:relative; isolation:isolate; display:inline-flex; justify-content:center; align-items:center;
-  gap:.45rem; border:1px solid transparent; border-radius:999px; font-size:.83rem; font-weight:680;
-  background:#eebad7; color:#452037;
-}
-[data-theme="night"] .suki-glass-action { background:#edb0d7; color:#38172f; }
-.suki-glass-action--fallback { min-height:48px; border:1px solid #ac598861; padding:0 1rem; }
-.suki-glass-action svg { width:17px; height:17px; }
-.suki-glass-action:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; box-shadow:none; }
 .suki-glass-card {
   --glass-tint:#fff2fb; position:relative; isolation:isolate; background:rgba(255,242,250,.72); color:#392039;
   border-radius:1.15rem; box-shadow:inset 0 0 0 1px #ffffff87; backdrop-filter:blur(4px) saturate(1.15);
 }
 [data-theme="night"] .suki-glass-card { --glass-tint:#271c32; background:rgba(39,28,50,.83); color:#fff2fc; box-shadow:inset 0 0 0 1px #fce1f540; }
-.suki-signal { display:grid; justify-self:end; align-self:end; width:clamp(132px,15vw,176px); padding:.75rem .85rem; gap:.25rem; }
-.suki-signal-caption { display:flex; align-items:center; min-width:0; gap:.4rem; font-size:.73rem; overflow-wrap:anywhere; }
-.suki-signal-caption svg { flex:none; }
-.suki-signal-caption > span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.suki-signal strong { white-space:nowrap; }
-.suki-signal strong { font-size:1.18rem; line-height:1.2; }
+.bot-account {
+  display:grid; grid-template-columns:4rem minmax(0,1fr); align-items:center; gap:.85rem;
+  width:min(100%,21rem); padding:.85rem; z-index:0;
+}
+.bot-account .avatar-lg { border-radius:50%; object-fit:cover; box-shadow:0 0 0 1px var(--glass-border); }
+.bot-account-copy { min-width:0; }
+.bot-account h2 { font-size:.72rem; font-weight:600; opacity:.9; margin-bottom:.1rem; }
+.bot-account-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1.16rem; line-height:1.35; }
+.bot-account-meta { display:flex; align-items:center; flex-wrap:wrap; gap:.28rem .6rem; margin-top:.35rem; }
+.bot-account-id { font-size:.74rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.bot-account-meta .pill { padding:.1rem .38rem; font-size:.65rem; }
 .suki-health { container-type:inline-size; }
 .suki-health-heading { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .suki-section-meta { color:var(--text-tertiary); font-size:.72rem; font-variant-numeric:tabular-nums; }
@@ -96,11 +86,12 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 .panel-head h2 { letter-spacing:-.012em; }
 @media(max-width:640px) {
   .page-content{gap:.75rem;}
-  .suki-hero{border-radius:1.25rem;min-height:0;grid-template-columns:minmax(0,1fr);gap:.65rem;}
-  .suki-hero-art{inset:0;background-position:right -78px bottom -32px;background-size:auto 100%;opacity:.54;}
+  .suki-hero{border-radius:1.25rem;min-height:0;padding:.8rem;}
+  .suki-hero-art{inset:0;background-position:right -72px center;background-size:auto 138%;opacity:.76;}
+  .bot-account{width:min(100%,16rem);grid-template-columns:3rem minmax(0,1fr);gap:.62rem;padding:.65rem;}
+  .bot-account .avatar-lg{width:3rem;height:3rem;}
+  .bot-account-name{font-size:1rem;}
   [data-theme="night"] .suki-hero-art{opacity:.42;}
-  .suki-signal{width:auto;max-width:100%;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.2rem .65rem;}
-  .suki-signal strong{font-size:.85rem;}
   .suki-shortcuts { align-items:start; flex-direction:column; gap:.05rem; }
   .suki-shortcuts > span { padding-inline:.5rem; }
   .suki-shortcuts > div { gap:.25rem; }
@@ -172,7 +163,16 @@ body { background-image:radial-gradient(ellipse at 9% 0%, #f7b4d43d, transparent
 [data-theme="night"] .suki-toaster button[aria-label="清除"] { color:var(--text); }
 
 @media (forced-colors:active) {
-  .suki-toolbar,.suki-glass-action--fallback { border:1px solid ButtonText; }
+  .suki-toolbar { border:1px solid ButtonText; }
   .suki-toolbar .suki-toolbar-item { color:ButtonText; }
   .suki-toolbar .suki-toolbar-item:focus-visible { outline-color:Highlight; }
 }
+
+/* Preserve upstream toast stacking; short notices have a pill silhouette. */
+.suki-toaster [data-glass-toast] { border-radius: 24px; }
+.suki-toaster [data-glass-toast]:not(:has([data-slot="toast-description"]:not(:empty))) { border-radius: 999px; }
+.toast-region .toast {
+  border-left-width: 1px; border-radius: 999px; align-items: center;
+  padding: .52rem .55rem .52rem .9rem; min-height: 44px;
+}
+.toast-region .toast:has(.toast-detail) { border-radius: 1.35rem; }

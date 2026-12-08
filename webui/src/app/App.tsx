@@ -130,7 +130,6 @@ function Shell({
   const [pendingConversation, setPendingConversation] = useState<ConversationTarget | null>(null);
   const compact = useMediaQuery("(max-width: 1023px)");
 
-  const menuTrigger = useRef<HTMLButtonElement>(null);
   const pageRef = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 
@@ -218,14 +217,11 @@ function Shell({
         event.preventDefault();
         pageRef.current?.focus();
       }}>跳到主要内容</a>
-      <WorkspaceNavigation page={activePage} compact={compact} open={menuOpen}
-        onDismiss={closeMenu} onNavigate={go} onLogout={() => void logout()} />
+      {!compact && <WorkspaceNavigation page={activePage} compact={compact} open={menuOpen}
+        onOpen={() => setMenuOpen(true)} onDismiss={closeMenu} onNavigate={go} onLogout={() => void logout()} />}
       <div className="main">
         <Topbar
           page={activePage}
-          menuOpen={compact && menuOpen}
-          menuTrigger={menuTrigger}
-          onOpenMenu={() => setMenuOpen(true)}
           theme={theme}
           onToggleTheme={onToggleTheme}
         />
@@ -245,6 +241,8 @@ function Shell({
           </div>
         </main>
       </div>
+      {compact && <WorkspaceNavigation page={activePage} compact={compact} open={menuOpen}
+        onOpen={() => setMenuOpen(true)} onDismiss={closeMenu} onNavigate={go} onLogout={() => void logout()} />}
     </div>
   );
 }

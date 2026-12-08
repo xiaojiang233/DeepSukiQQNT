@@ -2,23 +2,21 @@ import { useMemo } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
-  ArrowUpRight,
   ChevronRight,
   KeyRound,
   Network,
   QrCode,
   Radio,
   RefreshCw,
-  ShieldCheck,
   Server,
 } from "lucide-react";
 import { api } from "../api/endpoints";
 import { describeError } from "../api/client";
 import type { ConversationTarget } from "../api/types";
-import { SukiGlassAction, SukiGlassCard, SukiButton } from "../components/SukiGlass";
+import { SukiGlassCard, SukiButton } from "../components/SukiGlass";
 import { Avatar } from "../components/Avatar";
 import { EmptyState, ErrorState, SkeletonRows } from "../components/States";
-import { Panel, Pill, Tag, type Tone } from "../components/Ui";
+import { Banner, Panel, Pill, Tag, type Tone } from "../components/Ui";
 import { useResource } from "../hooks/useResource";
 import { useStatus } from "../app/StatusContext";
 import type { PageId } from "../app/nav";
@@ -45,6 +43,11 @@ export function OverviewPage({
   const status = error ? null : lastStatus;
   const conversations = useResource((signal) => api.conversations(signal), []);
   const logs = useResource((signal) => api.logs(signal), []);
+
+  const botAccount = status?.qq === "online" ? status.account : null;
+  const botId = botAccount?.user_id ? String(botAccount.user_id) : undefined;
+  const botName = botAccount?.nickname?.trim() || (status?.qq === "online" ? "昵称未获取" :
+    status?.qq === "offline" ? "机器人未登录" : loading && !error ? "正在读取…" : "账号状态未知");
 
   const observed = updatedAt ? formatClock(updatedAt) : "尚未获取";
 
@@ -201,32 +204,25 @@ export function OverviewPage({
   return (
     <>
       {error && (
-        <div className="banner banner-danger" role="alert">
-          <div className="banner-body">
-            <strong className="banner-title">无法读取运行状态</strong>
-            {describeError(error)}。下方各项显示为“未知”，不代表服务正常。
-          </div>
+        <Banner tone="danger" title="无法读取运行状态" action={
           <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={reload}>
-            <RefreshCw size={14} aria-hidden="true" />
-            重试
+            <RefreshCw size={14} aria-hidden="true" /> 重试
           </SukiButton>
-        </div>
+        }>
+          {describeError(error)}。下方各项显示为“未知”，不代表服务正常。
+        </Banner>
       )}
 
       {status && status.qq !== "online" && (
-        <div className="banner banner-warn" role="status">
-          <div className="banner-body">
-            <strong className="banner-title">
-              {status.qq === "offline" ? "QQ 会话未在线" : "无法确认 QQ 会话状态"}
-            </strong>
-            {status.qq === "offline"
-              ? "消息收发和空间操作在登录前不可用。"
-              : "OneBot 不可达，页面不会把未知状态当作正常。"}
-          </div>
+        <Banner tone="warn" title={status.qq === "offline" ? "QQ 会话未在线" : "无法确认 QQ 会话状态"} action={
           <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("login")}>
             打开 QQ 登录
           </SukiButton>
-        </div>
+        }>
+          {status.qq === "offline"
+            ? "消息收发和空间操作在登录前不可用。"
+            : "OneBot 不可达，页面不会把未知状态当作正常。"}
+        </Banner>
       )}
 
       <section className="suki-health panel" aria-labelledby="suki-health-title">
@@ -256,21 +252,20 @@ export function OverviewPage({
         </div>
       </section>
 
-      <section className="suki-hero" aria-label="概览快捷操作">
+      <section className="suki-hero" aria-labelledby="bot-account-heading">
         <div className="suki-hero-art" aria-hidden="true" />
-        <div className="suki-hero-copy">
-          <h2>快捷操作</h2>
-          <div className="suki-hero-actions">
-            <SukiGlassAction icon={<ArrowUpRight aria-hidden="true" />}
-              onClick={() => onNavigate(status?.qq === "online" ? "messages" : "login")}>
-              {status?.qq === "online" ? "打开消息中心" : "打开 QQ 登录"}
-            </SukiGlassAction>
-            <button type="button" className="suki-hero-link" onClick={() => onNavigate("logs")}>查看运行日志</button>
+        <SukiGlassCard className="bot-account">
+          <Avatar key={botId ?? "offline"} kind="user" id={botId} label={botAccount?.nickname || "Q"} size="lg" />
+          <div className="bot-account-copy">
+            <h2 id="bot-account-heading">机器人账号</h2>
+            <strong className="bot-account-name" title={botName}>{botName}</strong>
+            <div className="bot-account-meta">
+              {botId && <span className="bot-account-id">QQ {botId}</span>}
+              <Pill tone={status?.qq === "online" ? "ok" : status?.qq === "offline" ? "warn" : "unknown"}>
+                {status?.qq === "online" ? "在线" : status?.qq === "offline" ? "未登录" : "未知"}
+              </Pill>
+            </div>
           </div>
-        </div>
-        <SukiGlassCard className="suki-signal">
-          <span className="suki-signal-caption"><ShieldCheck size={15} aria-hidden="true" /> <span>{status?.account?.nickname || "当前会话"}</span></span>
-          <strong>{status?.qq === "online" ? "在线" : status?.qq === "offline" ? "未在线" : "状态未知"}</strong>
         </SukiGlassCard>
       </section>
 

@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
-import { GlassButton } from "./liquid-glass/glass-button";
 import { GlassCard } from "./liquid-glass/glass-card";
 import { getGlassEngine } from "./liquid-glass/engine";
 import { GlassLayer } from "./liquid-glass/glass-layer";
@@ -30,15 +29,6 @@ export function SukiGlassCard({ children, className = "" }: { children: ReactNod
   return enabled
     ? <GlassCard className={classes} tint={0.65} blur={2} optics={optics}>{children}</GlassCard>
     : <div className={classes}>{children}</div>;
-}
-
-type ActionProps = Pick<ComponentProps<"button">, "children" | "disabled" | "aria-label"> & { onClick?: () => void; icon?: ReactNode };
-
-export function SukiGlassAction({ icon, children, ...props }: ActionProps) {
-  const enabled = useSukiGlass();
-  return enabled
-    ? <GlassButton {...props} className="suki-glass-action" icon={icon} size="lg" iconPosition="end" material="tinted">{children}</GlassButton>
-    : <button {...props} type="button" className="suki-glass-action suki-glass-action--fallback">{children}{icon}</button>;
 }
 
 export function useSukiGlass() {
