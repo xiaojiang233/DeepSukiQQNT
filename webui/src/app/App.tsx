@@ -6,8 +6,8 @@ import { describeError, onUnauthorized, setCsrfToken } from "../api/client";
 import type { ConversationTarget } from "../api/types";
 import { Avatar } from "../components/Avatar";
 import { ToastProvider } from "../components/Toast";
-import { SukiGlassAction, SukiGlassProvider, SukiButton } from "../components/SukiGlass";
-import { Pill } from "../components/Ui";
+import { SukiGlassProvider, SukiButton, useSukiGlass } from "../components/SukiGlass";
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "../components/liquid-glass/glass-button-group";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePreference } from "../hooks/usePreference";
 import { NAV_GROUPS, findPage, pageVisibleOffline, parseHash, type PageId } from "./nav";
@@ -124,43 +124,48 @@ function Topbar({
   onToggleTheme: () => void;
 }) {
   const { status, reload, loading } = useStatus();
+  const glass = useSukiGlass();
   const meta = findPage(page);
-  const connected = status?.event_stream === true;
+  const themeLabel = theme === "night" ? "切换到樱日主题" : "切换到樱夜主题";
+  const themeIcon = theme === "night" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />;
+  const streamLabel = status === null ? "事件流未知" : status.event_stream ? "事件流已连接" : "事件流未连接";
 
   return (
     <header className="topbar">
-      <div className="inline-actions">
-        <SukiButton type="button" className="btn btn-ghost btn-icon only-mobile" onClick={onOpenMenu} aria-label="打开导航菜单">
+      <div className="topbar-leading">
+        <SukiButton type="button" className="btn suki-menu-trigger only-mobile" onClick={onOpenMenu} aria-label="打开导航菜单">
           <Menu size={18} aria-hidden="true" />
         </SukiButton>
         <div className="topbar-title">
           <h1>{meta.label}</h1>
-          <p>{meta.description}</p>
+          {page !== "overview" && <p>{meta.description}</p>}
         </div>
       </div>
       <div className="topbar-actions">
-        <span className="hide-mobile">
-          <Pill tone={status === null ? "unknown" : connected ? "ok" : "warn"}>
-            {status === null ? "事件流未知" : connected ? "事件流已连接" : "事件流未连接"}
-          </Pill>
+        <span className="suki-stream-status hide-mobile" data-connected={status?.event_stream === true}>
+          {streamLabel}
         </span>
-        <SukiButton
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={reload}
-          disabled={loading}
-          aria-label="刷新运行状态"
-        >
-          <RefreshCw size={14} aria-hidden="true" />
-          <span className="hide-mobile">刷新状态</span>
-        </SukiButton>
-        <SukiGlassAction
-          variant="plain"
-          onClick={onToggleTheme}
-          aria-label={theme === "night" ? "切换到樱日主题" : "切换到樱夜主题"}
-        >
-          {theme === "night" ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
-        </SukiGlassAction>
+        {glass ? (
+          <GlassButtonGroup aria-label="页面操作" size="lg" material="tinted" className="suki-toolbar">
+            <GlassButtonGroupItem className="suki-toolbar-item" onClick={reload} disabled={loading}
+              aria-label="刷新运行状态" title="刷新运行状态">
+              <RefreshCw aria-hidden="true" />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem className="suki-toolbar-item" onClick={onToggleTheme} aria-label={themeLabel} title={themeLabel}>
+              {themeIcon}
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+        ) : (
+          <div role="group" aria-label="页面操作" className="suki-toolbar suki-toolbar--fallback">
+            <button type="button" className="suki-toolbar-item" onClick={reload} disabled={loading}
+              aria-label="刷新运行状态" title="刷新运行状态"><RefreshCw aria-hidden="true" /></button>
+            <span className="suki-toolbar-rule" aria-hidden="true" />
+            <button type="button" className="suki-toolbar-item" onClick={onToggleTheme} aria-label={themeLabel} title={themeLabel}>
+              {themeIcon}
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

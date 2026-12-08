@@ -20,26 +20,25 @@ export function SukiGlassProvider({ reduced, children }: { reduced: boolean; chi
 }
 
 const optics = {
-  tintColor: "#fff3fb", borderColor: "#ffffff", borderAlpha: 0.65,
-  dark: { tintColor: "#2a1839", borderColor: "#f4c8e9", borderAlpha: 0.48 },
+  borderColor: "#ffffff", borderAlpha: 0.38,
+  dark: { tintColor: "#271c32", tint: 0.78, borderColor: "#fce1f5", borderAlpha: 0.35 },
 };
 
 export function SukiGlassCard({ children, className = "" }: { children: ReactNode; className?: string }) {
   const enabled = useContext(Effects);
   const classes = `suki-glass-card ${className}`;
   return enabled
-    ? <GlassCard className={classes} tint={0.68} blur={3} optics={optics}>{children}</GlassCard>
+    ? <GlassCard className={classes} tint={0.65} blur={2} optics={optics}>{children}</GlassCard>
     : <div className={classes}>{children}</div>;
 }
 
-type ActionProps = Pick<ComponentProps<"button">, "children" | "disabled" | "aria-label"> & { onClick?: () => void; icon?: ReactNode; variant?: "accent" | "plain" };
+type ActionProps = Pick<ComponentProps<"button">, "children" | "disabled" | "aria-label"> & { onClick?: () => void; icon?: ReactNode };
 
-export function SukiGlassAction({ icon, children, variant = "accent", ...props }: ActionProps) {
-  const enabled = useContext(Effects);
-  const className = `suki-glass-action suki-glass-action--${variant}`;
+export function SukiGlassAction({ icon, children, ...props }: ActionProps) {
+  const enabled = useSukiGlass();
   return enabled
-    ? <GlassButton {...props} className={className} icon={icon} iconPosition="start" material="tinted" pull={false}>{children}</GlassButton>
-    : <button {...props} type="button" className={className}>{icon}{children}</button>;
+    ? <GlassButton {...props} className="suki-glass-action" icon={icon} size="lg" iconPosition="end" material="tinted">{children}</GlassButton>
+    : <button {...props} type="button" className="suki-glass-action suki-glass-action--fallback">{children}{icon}</button>;
 }
 
 export function useSukiGlass() {
@@ -48,7 +47,7 @@ export function useSukiGlass() {
 
 // Keep native form submission, refs and ARIA. Only the presentation is replaced.
 export function SukiButton({ className = "", children, ...props }: ComponentProps<"button">) {
-  const enabled = useSukiGlass() && !className.includes("btn-link");
+  const enabled = useSukiGlass() && !className.includes("btn-link") && !className.includes("btn-ghost");
   return (
     <button {...props} className={enabled ? `${className} suki-button` : className}
       data-glass-host={enabled ? "" : undefined}>

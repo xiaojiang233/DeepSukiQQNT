@@ -3,14 +3,12 @@ import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   ArrowUpRight,
-  Sparkles,
+  ChevronRight,
   KeyRound,
-  MessageSquare,
   Network,
   QrCode,
   Radio,
   RefreshCw,
-  ScrollText,
   Server,
 } from "lucide-react";
 import { api } from "../api/endpoints";
@@ -229,88 +227,62 @@ export function OverviewPage({
       <section className="suki-hero" aria-labelledby="suki-hero-heading">
         <div className="suki-hero-art" aria-hidden="true" />
         <div className="suki-hero-copy">
-          <div className="suki-kicker"><Sparkles size={14} aria-hidden="true" /> SAKURA OPERATIONS</div>
-          <h2 id="suki-hero-heading">运行总览<span>。</span></h2>
-          <p>在一处掌握 QQ 会话、OneBot 连接与签名服务。</p>
+          <span className="suki-kicker">DEEPSUKI QQNT</span>
+          <h2 id="suki-hero-heading">樱花工作台</h2>
+          <p>在一处管理 QQ 会话、OneBot 与签名服务。</p>
           <div className="suki-hero-actions">
-            <SukiGlassAction icon={<ArrowUpRight size={16} aria-hidden="true" />}
+            <SukiGlassAction icon={<ArrowUpRight aria-hidden="true" />}
               onClick={() => onNavigate(status?.qq === "online" ? "messages" : "login")}>
               {status?.qq === "online" ? "打开消息中心" : "打开 QQ 登录"}
             </SukiGlassAction>
             <button type="button" className="suki-hero-link" onClick={() => onNavigate("logs")}>查看运行日志</button>
           </div>
         </div>
-        <div className="suki-hero-cards">
-        <SukiGlassCard className="suki-signal suki-signal--event">
-          <span className="suki-signal-id">02 / EVENT STREAM</span>
-          <strong>{status === null ? "状态未知" : status.event_stream ? "事件流已连接" : "事件流未连接"}</strong>
-          <span className="suki-signal-meta"><span data-online={status?.event_stream === true} /> OneBot 事件订阅</span>
-        </SukiGlassCard>
         <SukiGlassCard className="suki-signal">
-          <span className="suki-signal-id">01 / LIVE STATUS</span>
-          <strong>{status === null ? "等待状态" : status.qq === "online" ? "会话在线" : status.qq === "offline" ? "会话离线" : "状态未知"}</strong>
-          <span className="suki-signal-meta"><span data-online={status?.qq === "online"} /> 观测于 {observed}</span>
+          <span className="suki-signal-caption"><Activity size={15} aria-hidden="true" /> QQ 会话</span>
+          <strong>{status === null ? "等待读取" : status.qq === "online" ? "在线" : status.qq === "offline" ? "未在线" : "状态未知"}</strong>
+          <span className="suki-signal-meta">最近检查 · {observed}</span>
         </SukiGlassCard>
-        </div>
-      </section>
-      <div className="suki-section-label"><span>系统状态</span><small>01 / HEALTH</small></div>
-
-      <section className="status-grid" aria-label="服务状态">
-        {tiles.map((tile) => {
-          const Icon = tile.icon;
-          return (
-            <article className="status-tile" key={tile.id}>
-              <div className="status-tile-head">
-                <Icon size={16} aria-hidden="true" />
-                {tile.label}
-              </div>
-              <div className="status-tile-value">
-                <Pill tone={tile.tone}>{tile.value}</Pill>
-              </div>
-              <p className="status-tile-detail">{tile.detail}</p>
-              <div className="status-tile-meta">
-                <span>观测：{observed}</span>
-              </div>
-            </article>
-          );
-        })}
       </section>
 
-      <section className="panel">
+      <section className="suki-health panel" aria-labelledby="suki-health-title">
         <div className="panel-head">
-          <div>
-            <h2>快捷操作</h2>
-          </div>
-          <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={reload} disabled={loading}>
-            <RefreshCw size={14} aria-hidden="true" />
-            刷新状态
-          </SukiButton>
+          <h2 id="suki-health-title">服务状态</h2>
+          <span className="suki-section-meta">最近检查 · {observed}</span>
         </div>
-        <div className="panel-body">
-          <div className="quick-actions">
-            <SukiButton type="button" className="btn btn-primary" onClick={() => onNavigate("messages")}>
-              <MessageSquare size={16} aria-hidden="true" />
-              打开消息中心
-            </SukiButton>
-            <SukiButton type="button" className="btn btn-secondary" onClick={() => onNavigate("login")}>
-              <QrCode size={16} aria-hidden="true" />
-              QQ 登录
-            </SukiButton>
-            <SukiButton type="button" className="btn btn-secondary" onClick={() => onNavigate("network")}>
-              <Network size={16} aria-hidden="true" />
-              网络配置
-            </SukiButton>
-            <SukiButton type="button" className="btn btn-secondary" onClick={() => onNavigate("qsign")}>
-              <KeyRound size={16} aria-hidden="true" />
-              签名服务
-            </SukiButton>
-            <SukiButton type="button" className="btn btn-secondary" onClick={() => onNavigate("logs")}>
-              <ScrollText size={16} aria-hidden="true" />
-              运行日志
-            </SukiButton>
-          </div>
+        <div className="status-grid">
+          {tiles.map((tile) => {
+            const Icon = tile.icon;
+            return (
+              <article className="status-tile" key={tile.id}>
+                <div className="status-tile-head">
+                  <Icon size={16} aria-hidden="true" />
+                  {tile.label}
+                </div>
+                <div className="status-tile-value">
+                  <Pill tone={tile.tone}>{tile.value}</Pill>
+                </div>
+                <p className="status-tile-detail">{tile.detail}</p>
+              </article>
+            );
+          })}
         </div>
       </section>
+
+      <nav className="suki-shortcuts" aria-label="快捷入口">
+        <span>快捷入口</span>
+        <div>
+          {([
+            { id: "login", label: "QQ 登录", icon: QrCode },
+            { id: "network", label: "网络配置", icon: Network },
+            { id: "qsign", label: "签名服务", icon: KeyRound },
+          ] as const).map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" onClick={() => onNavigate(id)}>
+              <Icon size={15} aria-hidden="true" />{label}<ChevronRight size={13} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      </nav>
 
       <div className="overview-columns">
         <Panel
