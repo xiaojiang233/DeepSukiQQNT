@@ -224,11 +224,10 @@ export function OverviewPage({
       )}
 
 
-      <section className="suki-hero" aria-labelledby="suki-hero-heading">
+      <section className="suki-hero" aria-label="概览快捷操作">
         <div className="suki-hero-art" aria-hidden="true" />
         <div className="suki-hero-copy">
           <span className="suki-kicker">DEEPSUKI QQNT</span>
-          <h2 id="suki-hero-heading">樱花工作台</h2>
           <p>在一处管理 QQ 会话、OneBot 与签名服务。</p>
           <div className="suki-hero-actions">
             <SukiGlassAction icon={<ArrowUpRight aria-hidden="true" />}
