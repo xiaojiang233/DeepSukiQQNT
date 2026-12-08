@@ -1,3 +1,5 @@
+import { useSukiGlass, SukiButton } from "./SukiGlass";
+import { GlassDialog, GlassDialogContent, GlassDialogTitle, GlassDialogDescription, GlassDialogFooter } from "./liquid-glass/glass-dialog";
 import { useEffect, useRef, type ReactNode } from "react";
 
 /**
@@ -71,6 +73,25 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const glass = useSukiGlass();
+  if (glass) {
+    return (
+      <GlassDialog alert open={open} onOpenChange={next => { if (!next && !busy) onClose(); }}>
+        <GlassDialogContent className="suki-confirm">
+          <GlassDialogTitle>{title}</GlassDialogTitle>
+          {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
+          {children && <div className="suki-confirm-body">{children}</div>}
+          <GlassDialogFooter>
+            <SukiButton type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{cancelLabel}</SukiButton>
+            <SukiButton type="button" className={tone === "danger" ? "btn btn-danger" : "btn btn-primary"}
+              disabled={busy} onClick={onConfirm}>
+              {busy && <span className="spinner" aria-hidden="true" />}{confirmLabel}
+            </SukiButton>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+    );
+  }
   return (
     <Modal
       open={open}
@@ -79,10 +100,10 @@ export function ConfirmDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy} autoFocus={tone === "danger"}>
+          <SukiButton type="button" className="btn btn-secondary" onClick={onClose} disabled={busy} autoFocus={tone === "danger"}>
             {cancelLabel}
-          </button>
-          <button
+          </SukiButton>
+          <SukiButton
             type="button"
             className={tone === "danger" ? "btn btn-danger" : "btn btn-primary"}
             onClick={onConfirm}
@@ -91,7 +112,7 @@ export function ConfirmDialog({
           >
             {busy && <span className="spinner" aria-hidden="true" />}
             {confirmLabel}
-          </button>
+          </SukiButton>
         </>
       }
     >

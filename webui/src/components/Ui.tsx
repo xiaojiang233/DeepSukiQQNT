@@ -1,4 +1,6 @@
+import { SukiSurface, SukiCapsule } from "./SukiGlass";
 import type { ReactNode } from "react";
+import { Check, CircleAlert, Info, TriangleAlert } from "lucide-react";
 
 export type Tone = "ok" | "warn" | "danger" | "info" | "unknown" | "accent";
 
@@ -31,11 +33,11 @@ export function Panel({
   bodyClassName?: string;
 }) {
   return (
-    <section className="panel">
+    <SukiSurface className="panel">
       {(title || actions) && (
         <header className="panel-head">
           <div>
-            {title && <h2>{title}</h2>}
+            {title && <h2><SukiCapsule>{title}</SukiCapsule></h2>}
             {description && <p>{description}</p>}
           </div>
           {actions && <div className="inline-actions">{actions}</div>}
@@ -43,7 +45,7 @@ export function Panel({
       )}
       <div className={bodyClassName ? `panel-body ${bodyClassName}` : "panel-body"}>{children}</div>
       {footer && <footer className="panel-foot">{footer}</footer>}
-    </section>
+    </SukiSurface>
   );
 }
 
@@ -58,13 +60,18 @@ export function Banner({
   children?: ReactNode;
   action?: ReactNode;
 }) {
+  const Icon = { info: Info, ok: Check, warn: TriangleAlert, danger: CircleAlert }[tone];
+
   return (
-    <div className={`banner banner-${tone}`} role={tone === "danger" ? "alert" : "status"}>
-      <div className="banner-body">
-        {title && <strong className="banner-title">{title}</strong>}
-        {children}
+    <div className={`notice notice--${tone}`}>
+      <div className="notice-copy" role={tone === "danger" ? "alert" : "status"}>
+        <strong className="notice-capsule">
+          <Icon size={15} aria-hidden="true" />
+          <span>{title ?? children}</span>
+        </strong>
+        {title != null && children != null && <div className="notice-detail">{children}</div>}
       </div>
-      {action}
+      {action && <div className="notice-action">{action}</div>}
     </div>
   );
 }

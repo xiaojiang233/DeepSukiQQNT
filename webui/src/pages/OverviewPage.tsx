@@ -2,21 +2,21 @@ import { useMemo } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  ChevronRight,
   KeyRound,
-  MessageSquare,
   Network,
   QrCode,
   Radio,
   RefreshCw,
-  ScrollText,
   Server,
 } from "lucide-react";
 import { api } from "../api/endpoints";
 import { describeError } from "../api/client";
 import type { ConversationTarget } from "../api/types";
+import { SukiGlassCard, SukiButton, SukiSurface, SukiCapsule } from "../components/SukiGlass";
 import { Avatar } from "../components/Avatar";
 import { EmptyState, ErrorState, SkeletonRows } from "../components/States";
-import { Panel, Pill, Tag, type Tone } from "../components/Ui";
+import { Banner, Panel, Pill, Tag, type Tone } from "../components/Ui";
 import { useResource } from "../hooks/useResource";
 import { useStatus } from "../app/StatusContext";
 import type { PageId } from "../app/nav";
@@ -38,9 +38,16 @@ export function OverviewPage({
   onNavigate: (page: PageId) => void;
   onOpenConversation: (target: ConversationTarget) => void;
 }) {
-  const { status, error, loading, updatedAt, reload } = useStatus();
+  const { status: lastStatus, error, loading, updatedAt, reload } = useStatus();
+  // A failed poll must not claim the last successful result is current.
+  const status = error ? null : lastStatus;
   const conversations = useResource((signal) => api.conversations(signal), []);
   const logs = useResource((signal) => api.logs(signal), []);
+
+  const botAccount = status?.qq === "online" ? status.account : null;
+  const botId = botAccount?.user_id ? String(botAccount.user_id) : undefined;
+  const botName = botAccount?.nickname?.trim() || (status?.qq === "online" ? "昵称未获取" :
+    status?.qq === "offline" ? "机器人未登录" : loading && !error ? "正在读取…" : "账号状态未知");
 
   const observed = updatedAt ? formatClock(updatedAt) : "尚未获取";
 
@@ -188,104 +195,101 @@ export function OverviewPage({
     return [qq, onebot, stream, qsign];
   }, [status, loading, error]);
 
+  const attention = tiles.filter((tile) => tile.tone === "warn" || tile.tone === "danger" || tile.tone === "unknown").length;
+  const healthLabel = !status ? (loading ? "正在检查…" : "状态未知") : attention === 0 ? "全部正常" : `${attention} 项需查看`;
+
   const recentConversations = conversations.data?.items.slice(0, 6) ?? [];
   const recentEvents = logs.data?.items.slice(0, 8) ?? [];
 
   return (
     <>
       {error && (
-        <div className="banner banner-danger" role="alert">
-          <div className="banner-body">
-            <strong className="banner-title">无法读取运行状态</strong>
-            {describeError(error)}。下方各项显示为“未知”，不代表服务正常。
-          </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={reload}>
-            <RefreshCw size={14} aria-hidden="true" />
-            重试
-          </button>
-        </div>
+        <Banner tone="danger" title="无法读取运行状态" action={
+          <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={reload}>
+            <RefreshCw size={14} aria-hidden="true" /> 重试
+          </SukiButton>
+        }>
+          {describeError(error)}。下方各项显示为“未知”，不代表服务正常。
+        </Banner>
       )}
 
       {status && status.qq !== "online" && (
-        <div className="banner banner-warn" role="status">
-          <div className="banner-body">
-            <strong className="banner-title">
-              {status.qq === "offline" ? "QQ 会话未在线" : "无法确认 QQ 会话状态"}
-            </strong>
-            {status.qq === "offline"
-              ? "消息收发和空间操作在登录前不可用。"
-              : "OneBot 不可达，页面不会把未知状态当作正常。"}
-          </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("login")}>
+        <Banner tone="warn" title={status.qq === "offline" ? "QQ 会话未在线" : "无法确认 QQ 会话状态"} action={
+          <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("login")}>
             打开 QQ 登录
-          </button>
-        </div>
+          </SukiButton>
+        }>
+          {status.qq === "offline"
+            ? "消息收发和空间操作在登录前不可用。"
+            : "OneBot 不可达，页面不会把未知状态当作正常。"}
+        </Banner>
       )}
 
-      <section className="status-grid" aria-label="服务状态">
-        {tiles.map((tile) => {
-          const Icon = tile.icon;
-          return (
-            <article className="status-tile" key={tile.id}>
-              <div className="status-tile-head">
-                <Icon size={16} aria-hidden="true" />
-                {tile.label}
-              </div>
-              <div className="status-tile-value">
-                <Pill tone={tile.tone}>{tile.value}</Pill>
-              </div>
-              <p className="status-tile-detail">{tile.detail}</p>
-              <div className="status-tile-meta">
-                <span>观测：{observed}</span>
-              </div>
-            </article>
-          );
-        })}
+      <SukiSurface className="suki-health panel" aria-labelledby="suki-health-title">
+        <div className="panel-head">
+          <div className="suki-health-heading">
+            <h2 id="suki-health-title"><SukiCapsule>服务状态</SukiCapsule></h2>
+            <Pill tone={status ? (attention ? "warn" : "ok") : "unknown"}>{healthLabel}</Pill>
+          </div>
+          <span className="suki-section-meta">最近检查 · {observed}</span>
+        </div>
+        <div className="status-grid">
+          {tiles.map((tile) => {
+            const Icon = tile.icon;
+            return (
+              <article className="status-tile" key={tile.id}>
+                <div className="status-tile-head">
+                  <Icon size={16} aria-hidden="true" />
+                  {tile.label}
+                </div>
+                <div className="status-tile-value">
+                  <Pill tone={tile.tone}>{tile.value}</Pill>
+                </div>
+                <p className="status-tile-detail">{tile.detail}</p>
+              </article>
+            );
+          })}
+        </div>
+      </SukiSurface>
+
+      <section className="suki-hero" aria-labelledby="bot-account-heading">
+        <div className="suki-hero-art" aria-hidden="true" />
+        <SukiGlassCard className="bot-account">
+          <Avatar key={botId ?? "offline"} kind="user" id={botId} label={botAccount?.nickname || "Q"} size="lg" />
+          <div className="bot-account-copy">
+            <h2 id="bot-account-heading" className="bot-account-name" title={botName}>{botName}</h2>
+            <div className="bot-account-meta">
+              {botId && <span className="bot-account-id">QQ {botId}</span>}
+              <Pill tone={status?.qq === "online" ? "ok" : status?.qq === "offline" ? "warn" : "unknown"}>
+                {status?.qq === "online" ? "在线" : status?.qq === "offline" ? "未登录" : "未知"}
+              </Pill>
+            </div>
+          </div>
+        </SukiGlassCard>
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>快捷操作</h2>
-          </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={reload} disabled={loading}>
-            <RefreshCw size={14} aria-hidden="true" />
-            刷新状态
-          </button>
+      <nav className="suki-shortcuts" aria-label="快捷入口">
+        <span><SukiCapsule>快捷入口</SukiCapsule></span>
+        <div>
+          {([
+            { id: "login", label: "QQ 登录", icon: QrCode },
+            { id: "network", label: "网络配置", icon: Network },
+            { id: "qsign", label: "签名服务", icon: KeyRound },
+          ] as const).map(({ id, label, icon: Icon }) => (
+            <SukiButton className="suki-quick-action" key={id} type="button" onClick={() => onNavigate(id)}>
+              <Icon size={15} aria-hidden="true" />{label}<ChevronRight size={13} aria-hidden="true" />
+            </SukiButton>
+          ))}
         </div>
-        <div className="panel-body">
-          <div className="quick-actions">
-            <button type="button" className="btn btn-primary" onClick={() => onNavigate("messages")}>
-              <MessageSquare size={16} aria-hidden="true" />
-              打开消息中心
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => onNavigate("login")}>
-              <QrCode size={16} aria-hidden="true" />
-              QQ 登录
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => onNavigate("network")}>
-              <Network size={16} aria-hidden="true" />
-              网络配置
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => onNavigate("qsign")}>
-              <KeyRound size={16} aria-hidden="true" />
-              签名服务
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => onNavigate("logs")}>
-              <ScrollText size={16} aria-hidden="true" />
-              运行日志
-            </button>
-          </div>
-        </div>
-      </section>
+      </nav>
 
       <div className="overview-columns">
         <Panel
           title="最近会话"
           actions={
-            <button type="button" className="btn btn-link" onClick={() => onNavigate("messages")}>
+            <SukiButton type="button" className="btn btn-link" onClick={() => onNavigate("messages")}>
               查看全部
-            </button>
+            </SukiButton>
           }
           bodyClassName="tight"
         >
@@ -298,9 +302,9 @@ export function OverviewPage({
               title="还没有会话"
               description="收到消息或同步历史后，会话会出现在这里。"
               action={
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("contacts")}>
+                <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("contacts")}>
                   从联系人发起会话
-                </button>
+                </SukiButton>
               }
             />
           ) : (
@@ -375,9 +379,9 @@ export function OverviewPage({
           <Panel
             title="最近事件"
             actions={
-              <button type="button" className="btn btn-link" onClick={() => onNavigate("logs")}>
+              <SukiButton type="button" className="btn btn-link" onClick={() => onNavigate("logs")}>
                 全部日志
-              </button>
+              </SukiButton>
             }
             bodyClassName="tight"
           >

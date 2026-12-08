@@ -727,14 +727,18 @@ async def logs(request):
 
 async def conversations(request):
     db = request.app["db"]
-    rows = db.execute("""SELECT m.kind,m.peer,
+    rows = db.execute("""SELECT m.kind, m.peer,
         COALESCE(c.name, CASE WHEN m.kind='private' AND m.direction='in' THEN m.display_name ELSE m.peer END),
-        m.timestamp,m.segments,m.direction
-        FROM messages m LEFT JOIN contacts c ON c.account=m.account AND c.kind=m.kind AND c.peer=m.peer
-        WHERE m.account=? AND m.id = (
-            SELECT x.id FROM messages x WHERE x.account=m.account AND x.kind=m.kind AND x.peer=m.peer
-            ORDER BY x.timestamp DESC, x.id DESC LIMIT 1)
-        ORDER BY m.timestamp DESC,m.id DESC LIMIT 200""",
+        m.timestamp, m.segments, m.direction
+        FROM (
+            SELECT kind, peer, display_name, timestamp, segments, direction, id, account,
+                   ROW_NUMBER() OVER (PARTITION BY kind, peer ORDER BY timestamp DESC, id DESC) AS rn
+            FROM messages WHERE account=?
+        ) m
+        LEFT JOIN contacts c ON c.account=m.account AND c.kind=m.kind AND c.peer=m.peer
+        WHERE m.rn=1
+        ORDER BY m.timestamp DESC, m.id DESC
+        LIMIT 200""",
         (request.app["account"],)).fetchall()
     cache = {}
     account = request.app["account"]

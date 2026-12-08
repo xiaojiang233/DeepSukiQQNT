@@ -110,7 +110,7 @@
 
 /* Form controls */
 
-input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(:where(.suki-input input, .suki-chat-search input)),
 select,
 textarea {
   width: 100%;
@@ -538,60 +538,34 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-/* Banners and notices */
-
-.banner {
+/* Status notices: present only the summary as a compact object and keep details readable. */
+.notice {
+  --notice-accent: var(--info-text);
+  --notice-wash: var(--info-soft);
   display: flex;
   align-items: flex-start;
-  gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
-  color: var(--text);
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  animation: rise-in var(--dur-base) var(--ease-out);
-}
-
-.banner svg {
-  flex: none;
-  margin-top: 0.125rem;
-}
-
-.banner-body {
+  gap: .55rem .8rem;
+  flex-wrap: wrap;
   min-width: 0;
-  flex: 1;
+  padding: .15rem .1rem;
+  font-size: .8125rem;
 }
-
-.banner-title {
-  display: block;
-  font-weight: 650;
+.notice--ok { --notice-accent: var(--ok-text); --notice-wash: var(--ok-soft); }
+.notice--warn { --notice-accent: var(--warn-text); --notice-wash: var(--warn-soft); }
+.notice--danger { --notice-accent: var(--danger-text); --notice-wash: var(--danger-soft); }
+.notice-copy { flex: 1 1 12rem; min-width: 0; }
+.notice-capsule {
+  display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; min-height: 30px;
+  border: 1px solid color-mix(in srgb,var(--notice-accent) 15%,var(--border)); border-radius: 999px;
+  padding: .3rem .68rem; background: color-mix(in srgb,var(--notice-wash) 70%,var(--surface));
+  color: var(--notice-accent); box-shadow: 0 3px 9px #21102314;
+  line-height: 1.35; font-weight: 650; overflow-wrap: anywhere;
 }
-
-.banner-ok {
-  background: var(--ok-soft);
-  border-color: transparent;
-  color: var(--ok-text);
-}
-
-.banner-warn {
-  background: var(--warn-soft);
-  border-color: transparent;
-  color: var(--warn-text);
-}
-
-.banner-danger {
-  background: var(--danger-soft);
-  border-color: transparent;
-  color: var(--danger-text);
-}
-
-.banner-info {
-  background: var(--info-soft);
-  border-color: transparent;
-  color: var(--info-text);
-}
+.notice-capsule svg { flex: none; }
+.notice-detail { margin: .35rem .15rem 0; color: var(--text-secondary); line-height: 1.5; overflow-wrap: anywhere; }
+.notice-detail ul { list-style: disc; padding-inline-start: 1.15rem; }
+.notice-action { flex: none; }
+.notice-action .btn { min-height: 36px; border-radius: 999px; }
 
 /* Empty, loading, error states */
 
@@ -826,6 +800,13 @@ dialog.modal::backdrop {
   background: var(--separator);
   border: 0;
   margin: var(--sp-4) 0;
+}
+
+:is(.field-hint,.field-error,.log-unavailable,.empty,.empty h3,.empty p,.panel-head p,.title-capsule,.notice,.suki-section-meta,.field-label,.chat-day,.rail-label) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
 }
 
 .code-chip {

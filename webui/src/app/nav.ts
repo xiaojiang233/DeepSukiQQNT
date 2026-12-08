@@ -28,9 +28,9 @@ export type NavItem = { id: PageId; label: string; description: string; icon: Lu
 
 export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
-    label: "工作台",
+    label: "日常",
     items: [
-      { id: "overview", label: "运行概览", description: "QQ 会话、OneBot、事件流与签名服务的真实状态", icon: LayoutDashboard },
+      { id: "overview", label: "运行概览", description: "QQ 会话、OneBot、事件流与签名服务", icon: LayoutDashboard },
       { id: "login", label: "QQ 登录", description: "查看登录阶段并完成扫码", icon: QrCode },
       { id: "messages", label: "消息中心", description: "与好友和群聊收发文字与图片", icon: MessageSquare },
       { id: "contacts", label: "好友与群", description: "从联系人列表发起会话", icon: Users },
@@ -57,7 +57,7 @@ export const ABOUT_PAGE: NavItem = { id: "about", label: "关于", description: 
 
 export const ALL_PAGES: NavItem[] = [...NAV_GROUPS.flatMap((group) => group.items), ABOUT_PAGE];
 
-const OFFLINE_PAGES = new Set<PageId>(["login", "network", "qsign", "logs", "about"]);
+const OFFLINE_PAGES = new Set<PageId>(["overview", "login", "network", "qsign", "logs", "about"]);
 
 export function pageVisibleOffline(id: PageId): boolean {
   return OFFLINE_PAGES.has(id);

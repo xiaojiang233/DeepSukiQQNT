@@ -1,3 +1,4 @@
+import { SukiButton } from "../components/SukiGlass";
 import { useCallback, useEffect, useState } from "react";
 import { QrCode, RefreshCw } from "lucide-react";
 import { api, QR_IMAGE_PATH } from "../api/endpoints";
@@ -201,9 +202,9 @@ export function LoginPage({ onOpenQSign }: { onOpenQSign: () => void }) {
             </div>
           </div>
           <div className="inline-actions" style={{ marginTop: "var(--sp-4)" }}>
-            <button type="button" className="btn btn-danger btn-sm" onClick={() => setConfirmLogout(true)} disabled={leaving}>
+            <SukiButton type="button" className="btn btn-danger btn-sm" onClick={() => setConfirmLogout(true)} disabled={leaving}>
               退出登录
-            </button>
+            </SukiButton>
           </div>
         </Panel>
       ) : (
@@ -214,13 +215,13 @@ export function LoginPage({ onOpenQSign }: { onOpenQSign: () => void }) {
           {signBlocked && (
             <Banner tone="warn" title="无法连接 QQNT 使用的签名服务">
               <p>请先前往签名服务页面设置地址或部署服务，然后刷新状态。</p>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenQSign}>前往签名服务</button>
+              <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={onOpenQSign}>前往签名服务</SukiButton>
             </Banner>
           )}
           {signUnconfirmed && (
             <Banner tone="warn" title="无法确认签名服务状态">
               <p>WebUI 无法连接签名服务，也无法读取 QQNT 管理状态。请先检查签名服务配置。</p>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenQSign}>前往签名服务</button>
+              <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={onOpenQSign}>前往签名服务</SukiButton>
             </Banner>
           )}
           {!signBlocked && !signUnconfirmed && !signPending && status?.login_sign === "unknown" && (
@@ -251,16 +252,16 @@ export function LoginPage({ onOpenQSign }: { onOpenQSign: () => void }) {
           )}
           <div className="inline-actions" style={{ marginTop: "var(--sp-3)" }}>
             {showQr && !leaving && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQrToken(Date.now())}>
+              <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={() => setQrToken(Date.now())}>
                 <RefreshCw size={14} aria-hidden="true" />
                 刷新二维码
-              </button>
+              </SukiButton>
             )}
             {canStart && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => void startLogin()} disabled={starting || signPending || signBlocked}>
+              <SukiButton type="button" className="btn btn-primary btn-sm" onClick={() => void startLogin()} disabled={starting || signPending || signBlocked}>
                 {starting && <span className="spinner" aria-hidden="true" />}
                 {starting ? "正在连接" : "开始登录"}
-              </button>
+              </SukiButton>
             )}
           </div>
           {showQr && !leaving && (

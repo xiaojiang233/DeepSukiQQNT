@@ -1,3 +1,4 @@
+import { SukiButton } from "./SukiGlass";
 import type { ReactNode } from "react";
 import { AlertTriangle, Inbox, RefreshCw } from "lucide-react";
 
@@ -60,10 +61,10 @@ export function ErrorState({
       <h3>无法完成请求</h3>
       <p>{message}</p>
       {onRetry && (
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
+        <SukiButton type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
           <RefreshCw size={14} aria-hidden="true" />
           {retryLabel}
-        </button>
+        </SukiButton>
       )}
     </div>
   );
