@@ -1,0 +1,198 @@
+name: Release v0.2.72 (one-off)
+
+on:
+  push:
+    branches: ['release/v0.2.72-run']
+    paths: ['.github/workflows/release-v0.2.72.yml']
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.artifact }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - artifact: windows-x64
+            runner: windows-latest
+            triplet: x64-windows-static-release
+          - artifact: windows-arm64
+            runner: windows-latest
+            triplet: arm64-windows-static-release
+          - artifact: linux-x64
+            runner: ubuntu-24.04
+            triplet: x64-linux-static-release
+          - artifact: linux-arm64
+            runner: ubuntu-24.04-arm
+            triplet: arm64-linux-static-release
+    env:
+      VCPKG_DISABLE_METRICS: "1"
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
+      VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}/.github/vcpkg-triplets
+      VCPKG_ROOT: ${{ github.workspace }}/build/vcpkg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'b8db25062209080072cfebf251a729fc394b6a1b'
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        if: matrix.artifact == 'windows-x64'
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        if: matrix.artifact == 'windows-x64'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Linux build packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ca-certificates cmake curl ninja-build \
+            pkg-config python3 tar unzip zip
+
+      - name: MSVC x64 environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Cache vcpkg
+        uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', '.github/vcpkg-triplets/*.cmake') }}
+
+      - name: Checkout vcpkg
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 2026.01.16 https://github.com/microsoft/vcpkg.git build/vcpkg
+          test "$(git -C build/vcpkg rev-parse HEAD)" = "66c0373dc7fca549e5803087b9487edfe3aca0a1"
+
+      - name: Bootstrap vcpkg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\build\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+
+      - name: Bootstrap vcpkg (Linux)
+        if: runner.os == 'Linux'
+        run: ./build/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+
+      - name: Prepare vcpkg cache
+        shell: bash
+        run: |
+          mkdir -p vcpkg-cache
+          echo "VCPKG_ROOT=${GITHUB_WORKSPACE}/build/vcpkg" >> "$GITHUB_ENV"
+
+      - name: Install C/C++ dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\build\vcpkg\vcpkg.exe install --triplet "${{ matrix.triplet }}"
+
+      - name: Install C/C++ dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: ./build/vcpkg/vcpkg install --triplet "${{ matrix.triplet }}"
+
+      - name: Build and package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ("${{ matrix.artifact }}" -eq "windows-arm64") {
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            $vs = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+            if (-not $vs) { throw "MSVC ARM64 cross tools are not installed" }
+            $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvarsall.bat"
+            cmd /c "`"$vcvars`" amd64_arm64 >nul && set" | ForEach-Object {
+              $parts = $_.Split("=", 2)
+              if ($parts.Length -eq 2) {
+                Set-Item -Force -Path "Env:$($parts[0])" -Value $parts[1]
+              }
+            }
+            if ($LASTEXITCODE -ne 0) { throw "vcvarsall amd64_arm64 failed" }
+            Write-Host "ARM64 compiler: $((Get-Command cl).Source)"
+          }
+          python scripts/build_release.py --triplet "${{ matrix.triplet }}" --artifact "${{ matrix.artifact }}"
+
+      - name: Build and package (Linux)
+        if: runner.os == 'Linux'
+        run: python3 scripts/build_release.py --triplet "${{ matrix.triplet }}" --artifact "${{ matrix.artifact }}"
+
+      - name: Build Windows all-in-one package
+        if: matrix.artifact == 'windows-x64'
+        shell: pwsh
+        run: |
+          Push-Location webui
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          python scripts/package_windows_all.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.artifact == 'windows-x64'
+        with:
+          name: DeepSukiQQNT-Windows-x64
+          path: dist/DeepSukiQQNT-Windows-x64.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qqnt_onebot-${{ matrix.artifact }}
+          path: dist/qqnt_onebot-${{ matrix.artifact }}.*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'b8db25062209080072cfebf251a729fc394b6a1b'
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          mkdir -p release
+          find dist -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp -t release {} +
+          cd release
+          sha256sum -- *.zip *.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish v0.2.72
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.2.72
+          target=b8db25062209080072cfebf251a729fc394b6a1b
+          test "$(git rev-parse HEAD)" = "$target"
+          grep -Fq 'kFrameworkVersion = "0.2.72"' qqnt/include/deepsuki/qqnt/version.hpp
+          test "$(wc -l < release/SHA256SUMS.txt)" -eq 5
+          (cd release && sha256sum -c SHA256SUMS.txt)
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release already exists; nothing will be overwritten"
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$target" >/dev/null
+          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "DeepSuki QQNT $tag" --notes-file ".github/release-notes/$tag.md"
