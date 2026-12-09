@@ -20,7 +20,7 @@ from qsign_download import download
 
 VERSION = "v0.1.2"
 RELEASE_QQ_VERSION = "9.9.38-55173"
-REQUIRED_QQ_VERSION = "9.9.38-55173"
+REQUIRED_QQ_VERSION = "9.9.38-55398"
 RELEASE_URL = "https://github.com/xiaojiang233/DeepSuki-QSign/releases/download/v0.1.2/DeepSuki-QSign-windows-x64.zip"
 RELEASE_SHA256 = "286466319d066ca031e88241baa92d9c13f20917845f0c537b5474aaf4098a50"
 RELEASE_SIZE = 10368051

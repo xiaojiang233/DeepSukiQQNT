@@ -104,7 +104,7 @@ docker compose logs -f qqnt
 
 1. 前往 [Releases](https://github.com/xiaojiang233/DeepSukiQQNT/releases) 下载 `DeepSukiQQNT-Windows-x64.zip` 并核对 `SHA256SUMS.txt`。
 2. 解压后双击 **`启动.bat`**，控制台窗口会高亮打印 WebUI 地址与管理员密码（同时保存在包内 `data/trial-secrets.json`）。
-3. 浏览器打开 `http://127.0.0.1:6099`，在「签名服务」页面一键下载并启动匹配的 `DeepSuki-QSign v0.1.2`（或手动运行本地签名服务于 `127.0.0.1:18080`），随后回到「QQ 登录」扫码上线。
+3. 浏览器打开 `http://127.0.0.1:6099`，在「签名服务」页面一键下载并启动匹配的 `DeepSuki-QSign`（若提示版本不匹配，请手动运行支持 `9.9.38-55398` 的本地签名服务），随后回到「QQ 登录」扫码上线。
 
 ---
 
@@ -154,11 +154,11 @@ QQNT 登录与部分协议请求需调用独立签名服务 [DeepSuki-QSign](htt
 | `qq.platform` | 对应 QQ 版本 | 签名运行时环境 |
 | --- | --- | --- |
 | `linux-latest` / `linux` | `3.2.36-55173` | Linux x86-64（Docker 或源码构建，支持主下载源异常时自动回退备用镜像） |
-| `windows-latest` | `9.9.38-55173` | Windows x64 原生程序 |
+| `windows-latest` | `9.9.38-55398` | Windows x64 原生程序 |
 
 > 签名请求会包含 QQ 号、设备标识与待签名协议报文；`DEEPSUKI_QSIGN_API_TOKEN` 仅用于接口鉴权，不会加密请求内容。请优先在本地回环或私有受控网络内运行签名服务。
 
-> WebUI 内置了适配 `9.9.38-55173` 的 `DeepSuki-QSign v0.1.2` 固定校验值，原生 Windows x64 环境可直接一键下载校验并托管启动。
+> WebUI 内置的 `DeepSuki-QSign v0.1.2` 固定校验值对应 `9.9.38-55173`；适配 `9.9.38-55398` 的发布包发布前，一键部署会提示版本不匹配，请按部署文档手动使用支持 `9.9.38-55398` 的签名服务。
 
 ## 常用运维与排错
 
