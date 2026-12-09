@@ -18,21 +18,21 @@ import zipfile
 from aiohttp import ClientSession, ClientTimeout
 from qsign_download import download
 
-VERSION = "v0.1.2"
-RELEASE_QQ_VERSION = "9.9.38-55173"
+VERSION = "v0.1.3"
+RELEASE_QQ_VERSION = "9.9.38-55398"
 REQUIRED_QQ_VERSION = "9.9.38-55398"
-RELEASE_URL = "https://github.com/xiaojiang233/DeepSuki-QSign/releases/download/v0.1.2/DeepSuki-QSign-windows-x64.zip"
-RELEASE_SHA256 = "286466319d066ca031e88241baa92d9c13f20917845f0c537b5474aaf4098a50"
-RELEASE_SIZE = 10368051
+RELEASE_URL = "https://github.com/xiaojiang233/DeepSuki-QSign/releases/download/v0.1.3/DeepSuki-QSign-windows-x64.zip"
+RELEASE_SHA256 = "6213561746ea8ec19bcca0403443d4949a6eeee0dadf54a6028a76d9e9d43f16"
+RELEASE_SIZE = 10369373
 RELEASE_MIRRORS = [("GitHub 官方", RELEASE_URL),
                    ("GHFast 镜像", "https://ghfast.top/" + RELEASE_URL),
                    ("GHProxy 镜像", "https://ghproxy.net/" + RELEASE_URL),
                    ("GH-Proxy 镜像", "https://gh-proxy.com/" + RELEASE_URL)]
-QQ_INSTALLER_URL = "https://qqdl.gtimg.cn/qqfile/QQNT/9.9.38/beta/8742bdc3/QQ9.9.38.55173_x64.exe"
-QQ_INSTALLER_SHA256 = "210da461038eed54d757084d74cc9bee4a2f04ca4fbecab91d332b0b3b627e45"
+QQ_INSTALLER_URL = "https://qqdl.gtimg.cn/qqfile/qqntv2/9.9.38/release/35c0ae46/QQ_9.9.38_261207_x64_01.exe"
+QQ_INSTALLER_SHA256 = "5696a689401cfd722d9e2e6008e887e19c26b95420b198c06b7d982f57c279d7"
 MAX_DOWNLOAD = 32 * 1024 * 1024
 MAX_UNPACKED = 128 * 1024 * 1024
-QQ_INSTALLER_SIZE = 334427312
+QQ_INSTALLER_SIZE = 334427824
 STARTUP_ATTEMPTS = 450
 RUNTIME_WRAPPER = (Path("qsign-runtime") / "runtime" / RELEASE_QQ_VERSION
                    / "resources" / "app" / "wrapper.node")
