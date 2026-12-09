@@ -368,7 +368,7 @@ curl -H "Authorization: Bearer change-me-api-token" http://127.0.0.1:5700/get_lo
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `platform` | 字符串 | `linux-latest` | `linux-latest` 和 `linux` 对应 Linux QQ `3.2.36-55173`，`windows-latest` 对应 Windows QQ `9.9.38-55173`。也可选择 `windows` 或 `macos`，使用与所选平台匹配的签名服务 |
+| `platform` | 字符串 | `linux-latest` | `linux-latest` 和 `linux` 对应 Linux QQ `3.2.36-55173`，`windows-latest` 对应 Windows QQ `9.9.38-55398`。也可选择 `windows` 或 `macos`，使用与所选平台匹配的签名服务 |
 | `device_name` | 字符串 | `DeepSuki-QQNT` | 设备名称 |
 | `guid` | 字符串 | 模板里是随机生成的值 | 设备标识，32 位十六进制，可以含 `-` 或空格分隔。见下文 |
 | `keystore` | 字符串 | 模板写 `keystore.json` | 登录凭据文件路径 |

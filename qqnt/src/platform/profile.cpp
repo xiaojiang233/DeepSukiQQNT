@@ -10,9 +10,9 @@ ClientProfile ClientProfile::windowsLatest() {
     ClientProfile p;
     p.appId = 1600001604;
     p.subAppId = 537404806;
-    p.version = "9.9.38-55173";
+    p.version = "9.9.38-55398";
     p.wtloginAppClientVersion = 13172;
-    p.qua = "V1_WIN_NQ_9.9.38_55173_GW_B";
+    p.qua = "V1_WIN_NQ_9.9.38_55398_GW_B";
     p.miscBitmap = 0x00b7fffc;
     p.ntSsoVersion = 23;
     p.tlv128Name = Tlv128Name::Empty;
