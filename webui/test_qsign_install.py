@@ -55,6 +55,19 @@ class ExtractionTests(unittest.TestCase):
                 qsign_install._extract_verified(archive, root / "apps")
             self.assertEqual(app.read_bytes(), b"changed")
 
+    def test_windows_zip_separators_are_normalized(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "release.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr(r"DeepSuki-QSign\DeepSuki-QSign.exe", b"fixture")
+            self.assertEqual(qsign_install._extract_verified(archive, root / "apps").read_bytes(), b"fixture")
+            with zipfile.ZipFile(archive, "a") as z:
+                z.writestr(r"DeepSuki-QSign\..\outside", b"unsafe")
+            with self.assertRaisesRegex(ValueError, "invalid release archive path"):
+                qsign_install._extract_verified(archive, root / "apps")
+            self.assertFalse((root / "outside").exists())
+
     def test_archive_cannot_escape_install_directory(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

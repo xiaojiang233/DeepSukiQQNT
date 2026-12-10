@@ -64,14 +64,16 @@ def _extract_verified(archive: Path, root: Path) -> Path:
     with zipfile.ZipFile(archive) as package:
         total, files, seen = 0, [], set()
         for item in package.infolist():
-            if "\\" in item.filename:
+            # Windows Compress-Archive can store backslash separators.
+            name = item.filename.replace("\\", "/")
+            parts = name.removesuffix("/").split("/")
+            if (parts[0] != "DeepSuki-QSign"
+                    or any(not part or part in (".", "..") or ":" in part for part in parts)):
                 raise ValueError("invalid release archive path")
-            path = PurePosixPath(item.filename)
-            if path.is_absolute() or not path.parts or path.parts[0] != "DeepSuki-QSign" or any(x in ("..", ".") or ":" in x for x in path.parts):
-                raise ValueError("invalid release archive path")
+            path = PurePosixPath(*parts)
             if stat.S_ISLNK(item.external_attr >> 16):
                 raise ValueError("invalid release archive link")
-            if item.is_dir():
+            if name.endswith("/"):
                 continue
             relative = Path(*path.parts[1:])
             key = str(relative).casefold()
