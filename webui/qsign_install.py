@@ -18,12 +18,12 @@ import zipfile
 from aiohttp import ClientSession, ClientTimeout
 from qsign_download import download
 
-VERSION = "v0.1.3"
+VERSION = "v0.1.4"
 RELEASE_QQ_VERSION = "9.9.38-55398"
 REQUIRED_QQ_VERSION = "9.9.38-55398"
-RELEASE_URL = "https://github.com/xiaojiang233/DeepSuki-QSign/releases/download/v0.1.3/DeepSuki-QSign-windows-x64.zip"
-RELEASE_SHA256 = "6213561746ea8ec19bcca0403443d4949a6eeee0dadf54a6028a76d9e9d43f16"
-RELEASE_SIZE = 10369373
+RELEASE_URL = "https://github.com/xiaojiang233/DeepSuki-QSign/releases/download/v0.1.4/DeepSuki-QSign-windows-x64.zip"
+RELEASE_SHA256 = "d350a8f2e7133770f0d39331d711022068767d9b5b8174222315fe7f548790f4"
+RELEASE_SIZE = 10368938
 RELEASE_MIRRORS = [("GitHub 官方", RELEASE_URL),
                    ("GHFast 镜像", "https://ghfast.top/" + RELEASE_URL),
                    ("GHProxy 镜像", "https://ghproxy.net/" + RELEASE_URL),
