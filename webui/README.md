@@ -61,6 +61,6 @@ python server.py
 
 ## 补充说明
 
-- **Windows x64 签名部署**：当运行于原生 Windows x64 且 `DEEPSUKI_QSIGN_URL` 指向本机回环时，「签名服务」页面支持一键下载、校验与托管启动已固定校验值的 `DeepSuki-QSign`（当前固定 `v0.1.3`，对应 `9.9.38-55398`），并在后续启动 WebUI 时自动拉起已安装服务。Linux / Docker / ARM64 环境不修改宿主机，仅提供手动引导。
+- **Windows x64 签名部署**：当运行于原生 Windows x64 且 `DEEPSUKI_QSIGN_URL` 指向本机回环时，「签名服务」页面支持一键下载、校验与托管启动已固定校验值的 `DeepSuki-QSign`（当前固定 `v0.1.4`，对应 `9.9.38-55398`），并在后续启动 WebUI 时自动拉起已安装服务。Linux / Docker / ARM64 环境不修改宿主机，仅提供手动引导。
 - **独立发布**：WebUI 单独使用 `webui-v<版本>` 标签和 `.github/workflows/webui-release.yml` 构建 `deepsuki-qqnt-webui.zip`。
 - **安全边界**：`messages.sqlite3`、密码及各令牌均属敏感数据；对外开放控制台前请配置可信 HTTPS 反向代理并启用 `DEEPSUKI_WEBUI_SECURE_COOKIE=1`。
