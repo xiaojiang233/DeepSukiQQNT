@@ -558,6 +558,37 @@ TEST_CASE("OneBot11Server serves authenticated HTTP API, Forward WebSocket actio
     CHECK(invalidForwardJson.at("status") == "failed");
     CHECK(invalidForwardJson.at("wording").get<std::string>().starts_with("forward image preparation failed:"));
 
+    // Look up a specific image in a multi-segment message without contacting QQ.
+    const auto getImage = [&](const std::string& query) {
+        const auto response = sendRawHttpRequest(loop, port,
+            "GET /get_image?" + query + " HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer secret-token-xyz\r\nConnection: close\r\n\r\n");
+        const auto sep = response.find("\r\n\r\n");
+        REQUIRE(sep != std::string::npos);
+        return nlohmann::json::parse(response.substr(sep + 4));
+    };
+    protocol::BotMessage album;
+    album.chatType = protocol::ChatType::Group;
+    protocol::MessageSegment photo;
+    photo.kind = protocol::SegmentKind::Image;
+    photo.fileId = "photo-2";
+    photo.fileName = "sample.jpg";
+    photo.fileSize = 1234;
+    photo.url = "https://example.org/image?id=2&rkey=test";
+    album.segments = {protocol::MessageSegment::makeText("album"), photo};
+    const auto albumId = client->messageStore().record(album);
+    const auto result = getImage("file=photo-2");
+    REQUIRE(result.at("retcode") == 0);
+    const auto& data = result.at("data");
+    CHECK(data.at("url") == photo.url);
+    CHECK(data.at("file_name") == photo.fileName);
+    CHECK(data.at("file_size") == photo.fileSize);
+    CHECK(getImage("file_id=photo-2").at("data") == data);
+    CHECK(getImage("file=").at("retcode") == 10002);
+    CHECK(getImage("file=missing").at("retcode") == 10004);
+    client->messageStore().markRecalledById(albumId);
+    CHECK(getImage("file=photo-2").at("retcode") == 10004);
+
     // 3. HTTP GET /get_group_list
     const std::string grpHttpResp = sendRawHttpRequest(
         loop,

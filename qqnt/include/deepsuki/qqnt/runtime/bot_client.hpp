@@ -112,6 +112,11 @@ public:
     void markRecalledById(int64_t messageId);
     void clear();
 
+    struct CachedImage {
+        protocol::ChatType chatType;
+        protocol::MessageSegment segment;
+    };
+    [[nodiscard]] std::optional<CachedImage> findImage(std::string_view fileId) const;
     [[nodiscard]] std::optional<MessageRecord> findById(int64_t messageId) const;
     [[nodiscard]] std::optional<int64_t> findIdBySeq(
         protocol::ChatType chatType,
