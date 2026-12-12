@@ -380,6 +380,21 @@ void MessageIdStore::clear() {
     idBySeq_.clear();
 }
 
+std::optional<MessageIdStore::CachedImage> MessageIdStore::findImage(std::string_view fileId) const {
+    std::lock_guard lock(mutex_);
+    // Prefer the newest occurrence when the same image has been forwarded.
+    for (auto it = order_.rbegin(); it != order_.rend(); ++it) {
+        const auto& record = byId_.at(*it);
+        if (record.recalled) continue;
+        for (const auto& segment : record.segments) {
+            if (segment.kind == protocol::SegmentKind::Image && segment.fileId == fileId) {
+                return CachedImage{record.chatType, segment};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<MessageRecord> MessageIdStore::findById(int64_t messageId) const {
     std::lock_guard lock(mutex_);
     if (auto it = byId_.find(messageId); it != byId_.end()) {

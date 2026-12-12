@@ -1044,6 +1044,36 @@ struct OneBot11Server::Impl {
             return;
         }
 
+        if (action == "get_image") {
+            auto file = getJsonString(params, "file");
+            if (file.empty()) file = getJsonString(params, "file_id");
+            if (file.empty()) {
+                finish(errResp(10002, "Missing required parameter 'file'", echo));
+                return;
+            }
+            auto image = client->messageStore().findImage(file);
+            if (!image) {
+                finish(errResp(10004, "Image not found in message cache", echo));
+                return;
+            }
+            const auto& seg = image->segment;
+            nlohmann::json data = {{"file", file}, {"file_id", file}, {"file_name", seg.fileName},
+                                   {"file_size", seg.fileSize}};
+            const bool isGroup = image->chatType == protocol::ChatType::Group;
+            const auto originalUrl = seg.url;
+            client->resolveImageDownloadUrl(isGroup, std::move(image->segment),
+                [finish, echo, originalUrl, data = std::move(data)](std::string url) mutable {
+                    if (url.empty()) url = originalUrl;
+                    if (url.empty()) {
+                        finish(errResp(10003, "Image download URL unavailable", echo));
+                        return;
+                    }
+                    data["url"] = std::move(url);
+                    finish(okResp(std::move(data), echo));
+                });
+            return;
+        }
+
         if (action == "get_msg") {
             const int64_t msgId = getJsonI64(params, "message_id");
             auto rec = client->messageStore().findById(msgId);
