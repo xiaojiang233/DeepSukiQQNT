@@ -71,9 +71,6 @@ runs:
           if [[ "$ARTIFACT" == windows-arm64 ]]; then
             mcpp self env --format=json --target="$MCPP_TARGET"
             echo "llvm-mingw=$LLVM_MINGW_ARCHIVE"
-            echo "triplet=$VCPKG_TRIPLET"
-            git -C build/vcpkg rev-parse HEAD
-            ./build/vcpkg/vcpkg list
           else
             mcpp self env --format json
           fi
