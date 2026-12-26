@@ -1,6 +1,6 @@
 [package]
 name = "deepsuki-qqnt"
-version = "0.4.0" # Mirrors kFrameworkVersion in qqnt/include/deepsuki/qqnt/version.hpp.
+version = "0.4.1" # Mirrors kFrameworkVersion in qqnt/include/deepsuki/qqnt/version.hpp.
 standard = "c++26"
 platforms = ["linux", "macos", "windows"]
 license = "AGPL-3.0-only"
