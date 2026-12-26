@@ -36,7 +36,7 @@
    python3 scripts/tests/test_release_version.py
    ```
 
-3. 在目标分支手动触发 [`release.yml`](../.github/workflows/release.yml) 产出候选包（不会发布 Release），核对四平台原生构建及 `qqnt_onebot-openkal-x64.tar.gz`（含 `.okb` 镜像与跨平台启动脚本）的构建、依赖审计、回环测试以及每个目标的 `build-<平台>.txt`（记录提交、编译器、`mcpp` 版本、`mcpp.lock` 与归档 SHA-256）。
+3. 在目标分支手动触发 [`release.yml`](../.github/workflows/release.yml) 产出候选包（不会发布 Release），核对四平台原生构建及 `qqnt_onebot-openkal.tar.gz`（含 `x86_64` + `aarch64` 单一 `.okb` 镜像与跨平台启动脚本）的构建、依赖审计、回环测试以及每个目标的 `build-<平台>.txt`（记录提交、编译器、`mcpp` 版本、`mcpp.lock` 与归档 SHA-256）。
 4. 经维护者确认后，在已验收提交上创建新标签 `v<版本>` 并推送。远端已存在同名标签时立即停止，不覆盖、不挪动。
 5. 仅新 `v*` 标签推送会进入 GitHub Release 发布步骤；带预发布后缀的标签标记为 Pre-release，高于已有正式版本的新正式版设为 Latest。发布后核对 `SHA256SUMS.txt` 与构建记录。
 

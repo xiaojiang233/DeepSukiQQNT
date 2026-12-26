@@ -35,7 +35,7 @@ RUN python3 scripts/mcpp_binary.py /out/qqnt_onebot
 # Uses a separate mcpp install with MCPP_SKIP_LINUX_UAPI=1 so host tools
 # (openkal-tools:okld) do not collide on duplicate kernel-abi providers.
 FROM ubuntu:26.04 AS build-openkal
-ARG OPENKAL_TARGET=x86_64-openkal
+ARG OPENKAL_TARGETS="x86_64-openkal aarch64-openkal"
 WORKDIR /src
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git ninja-build patchelf python3 unzip xz-utils \
@@ -45,13 +45,16 @@ RUN MCPP_SKIP_LINUX_UAPI=1 sh scripts/install_mcpp.sh /opt/mcpp
 ENV PATH="/opt/mcpp/bin:${PATH}"
 COPY mcpp.toml build.mcpp ./
 COPY qqnt ./qqnt
-RUN mcpp pack --target "${OPENKAL_TARGET}" --pkg-format okb -o /out-openkal/ \
-    && okb="$(find /out-openkal -maxdepth 1 -name '*.okb' | head -n 1)" \
-    && test -n "${okb}" \
-    && mv "${okb}" /out-openkal/qqnt_onebot.okb \
-    && okrun="$(find "target/${OPENKAL_TARGET}" -name okrun -type f | head -n 1)" \
-    && test -n "${okrun}" \
-    && cp "${okrun}" /out-openkal/okrun
+RUN set -eu; \
+    args=""; \
+    for t in ${OPENKAL_TARGETS}; do args="${args} --target ${t}"; done; \
+    mcpp pack ${args} --pkg-format okb -o /out-openkal/; \
+    okb="$(find /out-openkal -maxdepth 1 -name '*.okb' | head -n 1)"; \
+    test -n "${okb}"; \
+    mv "${okb}" /out-openkal/qqnt_onebot.okb; \
+    okrun="$(find target -name okrun -type f | head -n 1)"; \
+    test -n "${okrun}"; \
+    cp "${okrun}" /out-openkal/okrun
 
 FROM runtime-base AS runtime-openkal
 COPY --from=build-openkal /out-openkal/qqnt_onebot.okb /opt/deepsuki/qqnt_onebot.okb

@@ -90,7 +90,7 @@ import deepsuki.qqnt.onebot11.server;
 ## OpenKal 打包与容器构建
 
 - **Docker 镜像**：[`deploy/qqnt/Dockerfile`](../deploy/qqnt/Dockerfile) 与 [`deploy/qsign/Dockerfile`](../deploy/qsign/Dockerfile) 均采用两阶段构建，运行时镜像保持精简；根 [`compose.yaml`](../compose.yaml) 使用不依赖 bash 的健康检查。
-- **OpenKal 分发包**：[`scripts/package_openkal.py`](../scripts/package_openkal.py) 与 [`deploy/openkal/`](../deploy/openkal/README.md) 负责打包跨平台启动脚本与 `x86_64-openkal` `.okb` 镜像（`mcpplibs.mwrap` `2026.12.26.1` 已包含上游 [`mcpplibs/mwrap#154`](https://github.com/mcpplibs/mwrap/pull/154) 的 Trantor `openkal` 目标补丁）。
+- **OpenKal 分发包**：[`scripts/package_openkal.py`](../scripts/package_openkal.py) 与 [`deploy/openkal/`](../deploy/openkal/README.md) 负责打包跨平台启动脚本与含 `x86_64-openkal`、`aarch64-openkal` 的单一 `.okb` 镜像（`mcpplibs.mwrap` `2026.12.26.1` 已包含上游 [`mcpplibs/mwrap#154`](https://github.com/mcpplibs/mwrap/pull/154) 的 Trantor `openkal` 目标补丁）。
 
 ## 版本与发布
 

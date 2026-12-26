@@ -2,7 +2,8 @@
 """Package DeepSukiQQNT as an OpenKal bundle (.okb) with okrun and launchers.
 
 Usage:
-    python3 scripts/package_openkal.py --target x86_64-openkal --out dist/openkal
+    python3 scripts/package_openkal.py --out dist/openkal
+    python3 scripts/package_openkal.py --target x86_64-openkal --target aarch64-openkal --out dist/openkal
 """
 
 from __future__ import annotations
@@ -15,14 +16,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCHERS_DIR = ROOT / "deploy" / "openkal"
+DEFAULT_TARGETS = ["x86_64-openkal", "aarch64-openkal"]
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--target",
-        default="x86_64-openkal",
-        help="OpenKal target triple (default: x86_64-openkal)",
+        dest="targets",
+        action="append",
+        default=None,
+        help=(
+            "OpenKal target triple (repeatable; default: "
+            + ", ".join(DEFAULT_TARGETS)
+            + ")"
+        ),
     )
     parser.add_argument(
         "--out",
@@ -64,17 +72,12 @@ def copy_launchers(out_dir: Path) -> None:
 
 def main() -> int:
     args = parse_args()
+    targets = args.targets or list(DEFAULT_TARGETS)
     out_dir = args.out.resolve()
-    cmd = [
-        "mcpp",
-        "pack",
-        "--target",
-        args.target,
-        "--pkg-format",
-        "okb",
-        "-o",
-        str(out_dir) + "/",
-    ]
+    cmd = ["mcpp", "pack"]
+    for target in targets:
+        cmd.extend(["--target", target])
+    cmd.extend(["--pkg-format", "okb", "-o", str(out_dir) + "/"])
     print("pack command:", " ".join(cmd))
     if not args.dry_run:
         result = subprocess.run(cmd, cwd=ROOT)

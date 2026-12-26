@@ -372,7 +372,7 @@ jobs:
           report: ${{ runner.temp }}/mcpp-windows-arm64-build.jsonl
 
   openkal:
-    name: mcpp C++26 (x86_64-openkal, .okb)
+    name: mcpp C++26 (OpenKal x64+arm64, .okb)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -386,7 +386,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends ninja-build patchelf
           MCPP_SKIP_LINUX_UAPI=1 sh scripts/install_mcpp.sh "$RUNNER_TEMP/mcpp"
           echo "$RUNNER_TEMP/mcpp/bin" >> "$GITHUB_PATH"
-          echo "id=$( ("$RUNNER_TEMP/mcpp/bin/mcpp" --version; echo x86_64-openkal) | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "id=$( ("$RUNNER_TEMP/mcpp/bin/mcpp" --version; echo x86_64-openkal,aarch64-openkal) | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         id: mcpp-openkal-cache
         with:
@@ -397,10 +397,10 @@ jobs:
             ${{ runner.temp }}/mcpp/indices
             ${{ runner.temp }}/mcpp/xpkgs
             ${{ runner.temp }}/mcpp/build-cache
-          key: mcpp-openkal-x64-${{ steps.tools.outputs.id }}-${{ hashFiles('mcpp.toml', 'build.mcpp') }}-${{ github.sha }}
+          key: mcpp-openkal-multiarch-${{ steps.tools.outputs.id }}-${{ hashFiles('mcpp.toml', 'build.mcpp') }}-${{ github.sha }}
           restore-keys: |
-            mcpp-openkal-x64-${{ steps.tools.outputs.id }}-${{ hashFiles('mcpp.toml', 'build.mcpp') }}-
-            mcpp-openkal-x64-${{ steps.tools.outputs.id }}-
+            mcpp-openkal-multiarch-${{ steps.tools.outputs.id }}-${{ hashFiles('mcpp.toml', 'build.mcpp') }}-
+            mcpp-openkal-multiarch-${{ steps.tools.outputs.id }}-
       - name: Update mcpp package index
         run: |
           if [ -d "$RUNNER_TEMP/mcpp/registry/data/xpkgs" ]; then mcpp index update; fi
@@ -408,7 +408,7 @@ jobs:
         run: python3 scripts/qqnt_version.py check
       - name: Build and pack OpenKal bundle (.okb)
         run: |
-          python3 scripts/package_openkal.py --target x86_64-openkal --out dist/openkal
+          python3 scripts/package_openkal.py --out dist/openkal
           ls -lh dist/openkal
       - name: Smoke-test .okb --help under okrun
         run: |
@@ -432,23 +432,23 @@ jobs:
         if: inputs.package
         run: |
           mkdir -p dist/release-openkal
-          tar -C dist -czf dist/release-openkal/qqnt_onebot-openkal-x64.tar.gz openkal
+          tar -C dist -czf dist/release-openkal/qqnt_onebot-openkal.tar.gz openkal
           {
             echo "source=$GITHUB_REPOSITORY@$GITHUB_SHA"
             echo "ref=$GITHUB_REF"
             echo "run=$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
             echo "framework=$(python3 scripts/qqnt_version.py check)"
             echo "backend=mcpp"
-            echo "target=x86_64-openkal"
+            echo "targets=x86_64-openkal,aarch64-openkal"
             mcpp --version
             if [ -f mcpp.lock ]; then cat mcpp.lock; fi
-            (cd dist/release-openkal && sha256sum qqnt_onebot-openkal-x64.tar.gz)
-          } > dist/release-openkal/build-openkal-x64.txt
+            (cd dist/release-openkal && sha256sum qqnt_onebot-openkal.tar.gz)
+          } > dist/release-openkal/build-openkal.txt
       - uses: actions/upload-artifact@v7
         if: inputs.package
         with:
-          name: qqnt_onebot-openkal-x64
+          name: qqnt_onebot-openkal
           path: |
-            dist/release-openkal/qqnt_onebot-openkal-x64.tar.gz
-            dist/release-openkal/build-openkal-x64.txt
+            dist/release-openkal/qqnt_onebot-openkal.tar.gz
+            dist/release-openkal/build-openkal.txt
           if-no-files-found: error
